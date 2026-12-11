@@ -70,7 +70,7 @@ export interface TimeSeriesPoint {
   /**
    * Contract: Unix epoch seconds. Backend B2 live telemetry sends SIMULATED
    * MINUTES since scenario start instead (reported to Developer 1);
-   * `domain/telemetry.ts#timeBaseOf` tells the two apart.
+   * `domain/quantities.ts#timeBaseOf` tells the two apart.
    */
   ts: number;
   value: number;

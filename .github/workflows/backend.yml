@@ -1,0 +1,50 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main, feature/backend]
+    paths: [backend/**, contracts/**, configs/**]
+  pull_request:
+    branches: [main]
+    paths: [backend/**, contracts/**, configs/**]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: ruff check app tests
+
+      - name: Run tests
+        run: pytest tests/ -v --tb=short
+
+      - name: Validate demo object fixture
+        run: |
+          python - <<'EOF'
+          import json
+          from pathlib import Path
+          from app.models.object_config import ObjectConfig
+
+          configs = list(Path("../configs/objects").glob("*.json"))
+          assert configs, "No object configs found"
+          for p in configs:
+              data = json.loads(p.read_text())
+              cfg = ObjectConfig.model_validate(data)
+              print(f"  OK: {cfg.id}")
+          EOF

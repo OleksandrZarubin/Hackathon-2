@@ -1,0 +1,96 @@
+/*
+ * DESIGN TOKENS — the only file the designer's tokens need to replace (F5).
+ * Every other stylesheet references these variables; no raw colours elsewhere.
+ * Temporary neutral values. Chart series colours: validated reference
+ * categorical palette (light + dark steps), read by hooks/useSeriesColors.ts.
+ */
+:root {
+  /* Status (reserved — never reused for data series) */
+  --status-ok: #15803d;
+  --status-degraded: #b45309;
+  --status-critical: #dc2626;
+  --status-offline: #6b7280;
+  --status-unknown: #6b7280;
+  --status-ok-bg: #dcfce7;
+  --status-degraded-bg: #fef3c7;
+  --status-critical-bg: #fee2e2;
+  --status-offline-bg: #f3f4f6;
+
+  /* Surfaces & text */
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-muted: #f3f4f6;
+  --text: #1f2328;
+  --text-muted: #4b5563;
+  --border: #e5e7eb;
+  --accent: #1d4ed8;
+  --accent-contrast: #ffffff;
+  --mock: #7c3aed;
+  --mock-bg: #f3e8ff;
+
+  /* Charts */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --chart-grid: #e5e7eb;
+  --chart-axis: #9ca3af;
+
+  /* Typography */
+  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --font-size-base: 16px;
+  --font-size-small: 0.85rem;
+  --font-size-hero: 3rem;
+
+  /* Spacing, radius, elevation */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2rem;
+  --radius: 8px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06);
+  --content-width: 1280px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --status-ok: #4ade80;
+    --status-degraded: #fbbf24;
+    --status-critical: #f87171;
+    --status-offline: #9ca3af;
+    --status-unknown: #9ca3af;
+    --status-ok-bg: #052e16;
+    --status-degraded-bg: #3b2a05;
+    --status-critical-bg: #3b0a0a;
+    --status-offline-bg: #1f2937;
+
+    --bg: #111318;
+    --surface: #191b22;
+    --surface-muted: #22252e;
+    --text: #e5e7eb;
+    --text-muted: #9ca3af;
+    --border: #2e303a;
+    --accent: #60a5fa;
+    --accent-contrast: #0b1220;
+    --mock: #c4b5fd;
+    --mock-bg: #2e1065;
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+    --chart-grid: #2e303a;
+    --chart-axis: #6b7280;
+  }
+}

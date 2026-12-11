@@ -1,106 +1,1075 @@
 [
   {
     "id": "school-a1",
-    "name": { "en": "School A1 — Shevchenko District", "uk": "Школа А1 — Шевченківський район" },
+    "name": {
+      "en": "School A1 — Shevchenko District",
+      "uk": "Школа А1 — Шевченківський район"
+    },
     "description": {
       "en": "Three-storey secondary school with solar panels, battery storage, backup generator, and borehole pump.",
-      "uk": "Триповерхова середня школа з сонячними панелями, акумулятором, генератором та насосом."
+      "uk": "Триповерхова середня школа з сонячними панелями, акумулятором, генератором та свердловинним насосом."
     },
     "category": "school",
     "status": "ok",
-    "autonomy_hours": { "value": 28.5, "unit": "h" },
+    "autonomy_hours": {
+      "value": 28.5,
+      "unit": "h"
+    },
     "resources": [
-      { "resource_id": "grid-ac", "name": { "en": "Grid AC Power", "uk": "Мережа" }, "unit": "kW", "level": 42.0, "capacity": null, "status": "ok", "trend": "stable" },
-      { "resource_id": "battery-dc", "name": { "en": "Battery Bank", "uk": "АКБ" }, "unit": "kWh", "level": 85.0, "capacity": 100.0, "status": "ok", "trend": "stable" },
-      { "resource_id": "solar-dc", "name": { "en": "Solar PV", "uk": "СЕС" }, "unit": "kW", "level": 18.0, "capacity": 30.0, "status": "ok", "trend": "rising" },
-      { "resource_id": "water-tank", "name": { "en": "Water Tank", "uk": "Водяний бак" }, "unit": "L", "level": 4200.0, "capacity": 5000.0, "status": "ok", "trend": "falling" },
-      { "resource_id": "fuel-tank", "name": { "en": "Diesel Tank", "uk": "Дизельний бак" }, "unit": "L", "level": 390.0, "capacity": 500.0, "status": "ok", "trend": "stable" },
-      { "resource_id": "heat-system", "name": { "en": "Heating", "uk": "Опалення" }, "unit": "kW", "level": 42.0, "capacity": 60.0, "status": "ok", "trend": "stable" }
+      {
+        "resource_id": "grid-ac",
+        "kind": "electricity",
+        "name": {
+          "en": "Grid AC Power",
+          "uk": "Мережа"
+        },
+        "unit": "kW",
+        "level": 42.0,
+        "capacity": null,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "battery-dc",
+        "kind": "electricity",
+        "name": {
+          "en": "Battery Bank",
+          "uk": "Акумуляторна батарея"
+        },
+        "unit": "kWh",
+        "level": 85.0,
+        "capacity": 100.0,
+        "reserve_level": 20.0,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "solar-dc",
+        "kind": "electricity",
+        "name": {
+          "en": "Solar PV Output",
+          "uk": "Сонячна електростанція"
+        },
+        "unit": "kW",
+        "level": 18.0,
+        "capacity": 30.0,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "rising"
+      },
+      {
+        "resource_id": "fuel-tank",
+        "kind": "fuel",
+        "name": {
+          "en": "Diesel Tank",
+          "uk": "Дизельний бак"
+        },
+        "unit": "L",
+        "level": 390.0,
+        "capacity": 500.0,
+        "reserve_level": 80.0,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "water-tank",
+        "kind": "water",
+        "name": {
+          "en": "Water Reserve Tank",
+          "uk": "Запасний водяний бак"
+        },
+        "unit": "L",
+        "level": 4200.0,
+        "capacity": 5000.0,
+        "reserve_level": 1000.0,
+        "status": "ok",
+        "trend": "falling"
+      },
+      {
+        "resource_id": "heat-system",
+        "kind": "heat",
+        "name": {
+          "en": "Heating System",
+          "uk": "Система опалення"
+        },
+        "unit": "kW",
+        "level": 42.0,
+        "capacity": 60.0,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
+      }
     ],
-    "timeseries": [],
-    "alerts": []
+    "alerts": [],
+    "consumers": [
+      {
+        "id": "life-safety",
+        "name": {
+          "en": "Life Safety Systems",
+          "uk": "Системи безпеки життя"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 3.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": "lighting-main",
+        "powered": true
+      },
+      {
+        "id": "water-supply",
+        "name": {
+          "en": "Water Supply",
+          "uk": "Водопостачання"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 2.2,
+            "unit": "kW"
+          },
+          {
+            "resource": "water-tank",
+            "nominal": 500,
+            "unit": "L/day"
+          }
+        ],
+        "equipment": "borehole-pump",
+        "powered": true
+      },
+      {
+        "id": "heating",
+        "name": {
+          "en": "Space Heating",
+          "uk": "Опалення приміщень"
+        },
+        "priority": "important",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "heat-system",
+            "nominal": 45.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": "heat-boiler",
+        "powered": true
+      },
+      {
+        "id": "classrooms",
+        "name": {
+          "en": "Classroom Lighting & Outlets",
+          "uk": "Освітлення та розетки класів"
+        },
+        "priority": "important",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 12.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      },
+      {
+        "id": "elevator",
+        "name": {
+          "en": "Elevator",
+          "uk": "Ліфт"
+        },
+        "priority": "normal",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 5.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": "elevator-1",
+        "powered": true
+      },
+      {
+        "id": "cafeteria",
+        "name": {
+          "en": "Cafeteria Equipment",
+          "uk": "Обладнання їдальні"
+        },
+        "priority": "normal",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 15.0,
+            "unit": "kW"
+          },
+          {
+            "resource": "water-tank",
+            "nominal": 300,
+            "unit": "L/day"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      },
+      {
+        "id": "admin-it",
+        "name": {
+          "en": "Administration IT",
+          "uk": "Адміністративні ІТ-системи"
+        },
+        "priority": "deferrable",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 4.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      }
+    ],
+    "equipment": [
+      {
+        "id": "solar-array",
+        "type": "solar_array",
+        "name": {
+          "en": "Rooftop Solar Array",
+          "uk": "Дахова сонячна установка"
+        },
+        "resource": "solar-dc",
+        "status": "ok"
+      },
+      {
+        "id": "battery-bms",
+        "type": "battery",
+        "name": {
+          "en": "Battery Management System",
+          "uk": "Система управління АКБ"
+        },
+        "resource": "battery-dc",
+        "status": "ok"
+      },
+      {
+        "id": "generator-dg1",
+        "type": "generator",
+        "name": {
+          "en": "Diesel Generator DG-1",
+          "uk": "Дизельний генератор ДГ-1"
+        },
+        "resource": "grid-ac",
+        "status": "ok"
+      },
+      {
+        "id": "borehole-pump",
+        "type": "pump",
+        "name": {
+          "en": "Borehole Pump",
+          "uk": "Свердловинний насос"
+        },
+        "resource": "water-tank",
+        "status": "ok"
+      },
+      {
+        "id": "heat-boiler",
+        "type": "heat_source",
+        "name": {
+          "en": "Gas Boiler",
+          "uk": "Газовий котел"
+        },
+        "resource": "heat-system",
+        "status": "ok"
+      },
+      {
+        "id": "elevator-1",
+        "type": "elevator",
+        "name": {
+          "en": "Elevator #1",
+          "uk": "Ліфт №1"
+        },
+        "resource": "grid-ac",
+        "status": "ok"
+      },
+      {
+        "id": "lighting-main",
+        "type": "lighting",
+        "name": {
+          "en": "Main Building Lighting",
+          "uk": "Освітлення основного корпусу"
+        },
+        "resource": "grid-ac",
+        "status": "ok"
+      }
+    ],
+    "maintenance": [
+      {
+        "id": "mnt-001",
+        "equipment_id": "generator-dg1",
+        "message": {
+          "en": "Generator DG-1: oil change due",
+          "uk": "Генератор ДГ-1: потрібна заміна мастила"
+        },
+        "due_at": "2026-12-14T09:00:00Z",
+        "overdue": false
+      },
+      {
+        "id": "mnt-002",
+        "equipment_id": "battery-bms",
+        "message": {
+          "en": "Battery bank: quarterly capacity test",
+          "uk": "АКБ: щоквартальний тест ємності"
+        },
+        "due_at": "2026-12-01T09:00:00Z",
+        "overdue": true
+      }
+    ],
+    "anomaly_score": null,
+    "mock": {
+      "grid_resource": "grid-ac",
+      "grid_dependent_equipment": [
+        "elevator-1",
+        "borehole-pump"
+      ],
+      "drift": {
+        "normal": {
+          "battery-dc": 0.03,
+          "water-tank": -0.4
+        },
+        "outage": {
+          "battery-dc": -0.12,
+          "fuel-tank": -0.18,
+          "water-tank": -1.2,
+          "heat-system": -0.02
+        }
+      },
+      "channels": [
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.power",
+          "unit": "kW",
+          "source": "level",
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "solar-dc",
+          "quantity": "electricity.power",
+          "unit": "kW",
+          "source": "level"
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.load",
+          "unit": "kW",
+          "source": "fixed",
+          "base": 34.0,
+          "amplitude": 4.0
+        },
+        {
+          "resource_id": "battery-dc",
+          "quantity": "electricity.soc",
+          "unit": "%",
+          "source": "percent"
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.voltage",
+          "unit": "V",
+          "source": "fixed",
+          "base": 229.0,
+          "amplitude": 2.0,
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.current",
+          "unit": "A",
+          "source": "fixed",
+          "base": 58.0,
+          "amplitude": 6.0,
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "water-tank",
+          "quantity": "water.tank_level",
+          "unit": "L",
+          "source": "level"
+        },
+        {
+          "resource_id": "fuel-tank",
+          "quantity": "fuel.tank_level",
+          "unit": "L",
+          "source": "level"
+        },
+        {
+          "resource_id": "heat-system",
+          "quantity": "heat.indoor_temperature",
+          "unit": "°C",
+          "source": "fixed",
+          "base": 20.5,
+          "amplitude": 0.4
+        }
+      ]
+    }
   },
   {
     "id": "hospital-b2",
-    "name": { "en": "City Hospital B2", "uk": "Міська лікарня Б2" },
+    "name": {
+      "en": "City Hospital B2",
+      "uk": "Міська лікарня Б2"
+    },
     "description": {
       "en": "Regional hospital with critical power requirements and backup systems.",
       "uk": "Регіональна лікарня з критичними вимогами до електропостачання."
     },
     "category": "hospital",
-    "status": "degraded",
-    "autonomy_hours": { "value": 12.0, "unit": "h" },
+    "status": "ok",
+    "autonomy_hours": {
+      "value": 12.0,
+      "unit": "h"
+    },
     "resources": [
-      { "resource_id": "grid-ac", "name": { "en": "Grid AC Power", "uk": "Мережа" }, "unit": "kW", "level": 0.0, "capacity": null, "status": "offline", "trend": "stable" },
-      { "resource_id": "battery-dc", "name": { "en": "Battery Bank", "uk": "АКБ" }, "unit": "kWh", "level": 48.0, "capacity": 200.0, "status": "degraded", "trend": "falling" },
-      { "resource_id": "fuel-tank", "name": { "en": "Diesel Tank", "uk": "Дизельний бак" }, "unit": "L", "level": 610.0, "capacity": 1000.0, "status": "ok", "trend": "falling" },
-      { "resource_id": "uplink", "name": { "en": "Network Uplink", "uk": "Канал зв'язку" }, "unit": "Mbps", "level": 35.0, "capacity": 100.0, "status": "ok", "trend": "stable" }
-    ],
-    "timeseries": [],
-    "alerts": [
       {
-        "id": "alert-001",
-        "object_id": "hospital-b2",
-        "code": "grid.outage",
-        "severity": "critical",
-        "message": { "en": "Grid power lost", "uk": "Відключення від мережі" },
-        "raised_at": "2026-12-11T18:00:00Z",
-        "acknowledged": false
+        "resource_id": "grid-ac",
+        "kind": "electricity",
+        "name": {
+          "en": "Grid AC Power",
+          "uk": "Мережа"
+        },
+        "unit": "kW",
+        "level": 120.0,
+        "capacity": null,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
       },
       {
-        "id": "alert-002",
-        "object_id": "hospital-b2",
-        "code": "battery.low_reserve",
-        "severity": "warning",
-        "message": { "en": "Battery below 25% reserve", "uk": "АКБ нижче 25% резерву" },
-        "raised_at": "2026-12-11T18:45:00Z",
-        "acknowledged": false
+        "resource_id": "battery-dc",
+        "kind": "electricity",
+        "name": {
+          "en": "Battery Bank",
+          "uk": "Акумуляторна батарея"
+        },
+        "unit": "kWh",
+        "level": 150.0,
+        "capacity": 200.0,
+        "reserve_level": 50.0,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "fuel-tank",
+        "kind": "fuel",
+        "name": {
+          "en": "Diesel Tank",
+          "uk": "Дизельний бак"
+        },
+        "unit": "L",
+        "level": 610.0,
+        "capacity": 1000.0,
+        "reserve_level": 200.0,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "water-tank",
+        "kind": "water",
+        "name": {
+          "en": "Water Tank",
+          "uk": "Водяний бак"
+        },
+        "unit": "L",
+        "level": 8000.0,
+        "capacity": 10000.0,
+        "reserve_level": 2000.0,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "heat-system",
+        "kind": "heat",
+        "name": {
+          "en": "Heating System",
+          "uk": "Система опалення"
+        },
+        "unit": "kW",
+        "level": 80.0,
+        "capacity": 120.0,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "uplink",
+        "kind": "connectivity",
+        "name": {
+          "en": "Network Uplink",
+          "uk": "Канал зв'язку"
+        },
+        "unit": "Mbps",
+        "level": 35.0,
+        "capacity": 100.0,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
       }
-    ]
+    ],
+    "alerts": [],
+    "consumers": [
+      {
+        "id": "icu",
+        "name": {
+          "en": "Intensive Care Unit",
+          "uk": "Відділення інтенсивної терапії"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 40.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      },
+      {
+        "id": "surgery",
+        "name": {
+          "en": "Operating Theatres",
+          "uk": "Операційні"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 30.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      },
+      {
+        "id": "wards",
+        "name": {
+          "en": "Patient Wards",
+          "uk": "Палати"
+        },
+        "priority": "important",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 25.0,
+            "unit": "kW"
+          },
+          {
+            "resource": "heat-system",
+            "nominal": 60.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      },
+      {
+        "id": "lifts",
+        "name": {
+          "en": "Elevators",
+          "uk": "Ліфти"
+        },
+        "priority": "important",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 10.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": "elevator-a",
+        "powered": true
+      },
+      {
+        "id": "laundry",
+        "name": {
+          "en": "Laundry",
+          "uk": "Пральня"
+        },
+        "priority": "deferrable",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 15.0,
+            "unit": "kW"
+          },
+          {
+            "resource": "water-tank",
+            "nominal": 2000,
+            "unit": "L/day"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      }
+    ],
+    "equipment": [
+      {
+        "id": "battery-bms",
+        "type": "battery",
+        "name": {
+          "en": "Battery Management System",
+          "uk": "Система управління АКБ"
+        },
+        "resource": "battery-dc",
+        "status": "ok"
+      },
+      {
+        "id": "generator-g1",
+        "type": "generator",
+        "name": {
+          "en": "Diesel Generator G-1",
+          "uk": "Дизельний генератор Г-1"
+        },
+        "resource": "grid-ac",
+        "status": "ok"
+      },
+      {
+        "id": "elevator-a",
+        "type": "elevator",
+        "name": {
+          "en": "Elevator A",
+          "uk": "Ліфт А"
+        },
+        "resource": "grid-ac",
+        "status": "ok"
+      },
+      {
+        "id": "uplink-router",
+        "type": "network_link",
+        "name": {
+          "en": "Fibre Router",
+          "uk": "Оптоволоконний маршрутизатор"
+        },
+        "resource": "uplink",
+        "status": "ok"
+      }
+    ],
+    "maintenance": [
+      {
+        "id": "mnt-101",
+        "equipment_id": "generator-g1",
+        "message": {
+          "en": "Generator G-1: monthly load test",
+          "uk": "Генератор Г-1: щомісячний тест під навантаженням"
+        },
+        "due_at": "2026-12-12T08:00:00Z",
+        "overdue": false
+      }
+    ],
+    "anomaly_score": null,
+    "mock": {
+      "grid_resource": "grid-ac",
+      "grid_dependent_equipment": [
+        "elevator-a"
+      ],
+      "drift": {
+        "normal": {
+          "battery-dc": 0.05
+        },
+        "outage": {
+          "battery-dc": -0.35,
+          "fuel-tank": -0.6,
+          "heat-system": -0.05
+        }
+      },
+      "channels": [
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.power",
+          "unit": "kW",
+          "source": "level",
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.load",
+          "unit": "kW",
+          "source": "fixed",
+          "base": 110.0,
+          "amplitude": 8.0
+        },
+        {
+          "resource_id": "battery-dc",
+          "quantity": "electricity.soc",
+          "unit": "%",
+          "source": "percent"
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.voltage",
+          "unit": "V",
+          "source": "fixed",
+          "base": 231.0,
+          "amplitude": 2.0,
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "water-tank",
+          "quantity": "water.tank_level",
+          "unit": "L",
+          "source": "level"
+        },
+        {
+          "resource_id": "fuel-tank",
+          "quantity": "fuel.tank_level",
+          "unit": "L",
+          "source": "level"
+        },
+        {
+          "resource_id": "heat-system",
+          "quantity": "heat.indoor_temperature",
+          "unit": "°C",
+          "source": "fixed",
+          "base": 22.0,
+          "amplitude": 0.3
+        },
+        {
+          "resource_id": "uplink",
+          "quantity": "connectivity.throughput",
+          "unit": "Mbps",
+          "source": "level"
+        }
+      ]
+    }
   },
   {
     "id": "shelter-c3",
-    "name": { "en": "Community Shelter C3", "uk": "Укриття громади В3" },
+    "name": {
+      "en": "Community Shelter C3",
+      "uk": "Укриття громади В3"
+    },
     "description": {
-      "en": "Underground community shelter with water and heating reserves.",
-      "uk": "Підземне укриття громади з запасами води та тепла."
+      "en": "Underground community shelter with water and heating reserves. No battery storage.",
+      "uk": "Підземне укриття громади з запасами води та тепла. Без акумуляторів."
     },
     "category": "shelter",
     "status": "ok",
-    "autonomy_hours": { "value": 72.0, "unit": "h" },
+    "autonomy_hours": {
+      "value": 72.0,
+      "unit": "h"
+    },
     "resources": [
-      { "resource_id": "water-reserve", "name": { "en": "Drinking Water", "uk": "Питна вода" }, "unit": "L", "level": 1800.0, "capacity": 2000.0, "status": "ok", "trend": "stable" },
-      { "resource_id": "indoor-temp", "name": { "en": "Indoor Temperature", "uk": "Температура всередині" }, "unit": "°C", "level": 17.5, "capacity": null, "status": "ok", "trend": "falling" }
+      {
+        "resource_id": "water-reserve",
+        "kind": "water",
+        "name": {
+          "en": "Drinking Water",
+          "uk": "Питна вода"
+        },
+        "unit": "L",
+        "level": 1800.0,
+        "capacity": 2000.0,
+        "reserve_level": 300.0,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "indoor-temp",
+        "kind": "heat",
+        "name": {
+          "en": "Indoor Temperature",
+          "uk": "Температура всередині"
+        },
+        "unit": "°C",
+        "level": 17.5,
+        "capacity": null,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "falling"
+      }
     ],
-    "timeseries": [],
-    "alerts": []
+    "alerts": [],
+    "consumers": [
+      {
+        "id": "ventilation",
+        "name": {
+          "en": "Ventilation",
+          "uk": "Вентиляція"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "water-reserve",
+            "nominal": 0,
+            "unit": "L/day"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      }
+    ],
+    "equipment": [
+      {
+        "id": "water-cistern",
+        "type": "storage_tank",
+        "name": {
+          "en": "Water Cistern",
+          "uk": "Резервуар для води"
+        },
+        "resource": "water-reserve",
+        "status": "ok"
+      }
+    ],
+    "maintenance": [],
+    "anomaly_score": null,
+    "mock": {
+      "grid_resource": null,
+      "grid_dependent_equipment": [],
+      "drift": {
+        "normal": {
+          "water-reserve": -0.2
+        },
+        "outage": {
+          "water-reserve": -0.4,
+          "indoor-temp": -0.01
+        }
+      },
+      "channels": [
+        {
+          "resource_id": "water-reserve",
+          "quantity": "water.tank_level",
+          "unit": "L",
+          "source": "level"
+        },
+        {
+          "resource_id": "indoor-temp",
+          "quantity": "heat.indoor_temperature",
+          "unit": "°C",
+          "source": "level"
+        }
+      ]
+    }
   },
   {
     "id": "water-station-d4",
-    "name": { "en": "Water Pumping Station D4", "uk": "Водонасосна станція Д4" },
+    "name": {
+      "en": "Water Pumping Station D4",
+      "uk": "Водонасосна станція Д4"
+    },
     "description": {
       "en": "District pumping station feeding the residential block; depends on grid power and telemetry uplink.",
       "uk": "Районна насосна станція для житлового кварталу; залежить від мережі та каналу телеметрії."
     },
     "category": "utility",
-    "status": "critical",
-    "autonomy_hours": { "value": 3.5, "unit": "h" },
+    "status": "ok",
+    "autonomy_hours": {
+      "value": 6.0,
+      "unit": "h"
+    },
     "resources": [
-      { "resource_id": "grid-ac", "name": { "en": "Grid AC Power", "uk": "Мережа" }, "unit": "kW", "level": 0.0, "capacity": null, "status": "offline", "trend": "stable" },
-      { "resource_id": "reservoir", "name": { "en": "Clean Water Reservoir", "uk": "Резервуар чистої води" }, "unit": "m³", "level": 42.0, "capacity": 300.0, "status": "critical", "trend": "falling" },
-      { "resource_id": "telemetry-link", "name": { "en": "Telemetry Link", "uk": "Канал телеметрії" }, "unit": "%", "level": 0.0, "capacity": 100.0, "status": "offline", "trend": "stable" }
-    ],
-    "timeseries": [],
-    "alerts": [
       {
-        "id": "alert-003",
-        "object_id": "water-station-d4",
-        "code": "water.reserve_critical",
-        "severity": "critical",
-        "message": { "en": "Reservoir below critical reserve", "uk": "Резервуар нижче критичного резерву" },
-        "raised_at": "2026-12-11T19:10:00Z",
-        "acknowledged": false
+        "resource_id": "grid-ac",
+        "kind": "electricity",
+        "name": {
+          "en": "Grid AC Power",
+          "uk": "Мережа"
+        },
+        "unit": "kW",
+        "level": 55.0,
+        "capacity": null,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
+      },
+      {
+        "resource_id": "reservoir",
+        "kind": "water",
+        "name": {
+          "en": "Clean Water Reservoir",
+          "uk": "Резервуар чистої води"
+        },
+        "unit": "m³",
+        "level": 140.0,
+        "capacity": 300.0,
+        "reserve_level": 60.0,
+        "status": "ok",
+        "trend": "falling"
+      },
+      {
+        "resource_id": "telemetry-link",
+        "kind": "connectivity",
+        "name": {
+          "en": "Telemetry Link",
+          "uk": "Канал телеметрії"
+        },
+        "unit": "%",
+        "level": 100.0,
+        "capacity": 100.0,
+        "reserve_level": null,
+        "status": "ok",
+        "trend": "stable"
       }
-    ]
+    ],
+    "alerts": [],
+    "consumers": [
+      {
+        "id": "main-pumps",
+        "name": {
+          "en": "Main Pumps",
+          "uk": "Основні насоси"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 45.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": "pump-1",
+        "powered": true
+      },
+      {
+        "id": "chlorination",
+        "name": {
+          "en": "Chlorination",
+          "uk": "Хлорування"
+        },
+        "priority": "critical",
+        "sheddable": false,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 3.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      },
+      {
+        "id": "office",
+        "name": {
+          "en": "Station Office",
+          "uk": "Офіс станції"
+        },
+        "priority": "deferrable",
+        "sheddable": true,
+        "demands": [
+          {
+            "resource": "grid-ac",
+            "nominal": 4.0,
+            "unit": "kW"
+          }
+        ],
+        "equipment": null,
+        "powered": true
+      }
+    ],
+    "equipment": [
+      {
+        "id": "pump-1",
+        "type": "pump",
+        "name": {
+          "en": "Main Pump P-1",
+          "uk": "Основний насос Н-1"
+        },
+        "resource": "reservoir",
+        "status": "ok"
+      },
+      {
+        "id": "telemetry-modem",
+        "type": "network_link",
+        "name": {
+          "en": "Telemetry Modem",
+          "uk": "Модем телеметрії"
+        },
+        "resource": "telemetry-link",
+        "status": "ok"
+      }
+    ],
+    "maintenance": [
+      {
+        "id": "mnt-201",
+        "equipment_id": "pump-1",
+        "message": {
+          "en": "Pump P-1: bearing inspection",
+          "uk": "Насос Н-1: огляд підшипників"
+        },
+        "due_at": "2026-12-20T08:00:00Z",
+        "overdue": false
+      }
+    ],
+    "anomaly_score": null,
+    "mock": {
+      "grid_resource": "grid-ac",
+      "grid_dependent_equipment": [
+        "pump-1"
+      ],
+      "drift": {
+        "normal": {
+          "reservoir": 0.05
+        },
+        "outage": {
+          "reservoir": -0.5
+        }
+      },
+      "channels": [
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.power",
+          "unit": "kW",
+          "source": "level",
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.voltage",
+          "unit": "V",
+          "source": "fixed",
+          "base": 228.0,
+          "amplitude": 3.0,
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "grid-ac",
+          "quantity": "electricity.current",
+          "unit": "A",
+          "source": "fixed",
+          "base": 80.0,
+          "amplitude": 5.0,
+          "zero_when_offline": true
+        },
+        {
+          "resource_id": "reservoir",
+          "quantity": "water.tank_level",
+          "unit": "m³",
+          "source": "level"
+        },
+        {
+          "resource_id": "telemetry-link",
+          "quantity": "connectivity.availability",
+          "unit": "%",
+          "source": "level"
+        }
+      ]
+    }
   }
 ]

@@ -15,6 +15,8 @@ export interface AppRoute {
   /** Extra paths rendering the same screen. */
   aliases?: string[];
   end?: boolean;
+  /** Hidden in public mode (see appMode.ts — UI only, not access control). */
+  operatorOnly?: boolean;
 }
 
 export const NAV_ROUTES: AppRoute[] = [
@@ -28,5 +30,10 @@ export const NAV_ROUTES: AppRoute[] = [
     Component: lazy(() => import("../pages/analytics/AnalyticsPage")),
   },
   { path: "/events", navTo: "/events", navKey: "events", Component: lazy(() => import("../pages/events/EventsPage")) },
-  { path: "/demo", navTo: "/demo", navKey: "demo", Component: lazy(() => import("../pages/demo/DemoPage")) },
+  { path: "/demo", navTo: "/demo", navKey: "demo", operatorOnly: true, Component: lazy(() => import("../pages/demo/DemoPage")) },
 ];
+
+/** Routes available in the given UI mode. */
+export function routesFor(mode: "public" | "operator"): AppRoute[] {
+  return mode === "public" ? NAV_ROUTES.filter((r) => !r.operatorOnly) : NAV_ROUTES;
+}

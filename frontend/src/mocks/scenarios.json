@@ -1,20 +1,53 @@
 [
   {
     "id": "normal-day",
-    "name": { "en": "Normal Day", "uk": "Штатний день" },
-    "description": { "en": "Typical weekday operations with solar generation.", "uk": "Звичайний робочий день з генерацією СЕС." },
-    "duration_minutes": 1440
+    "name": {
+      "en": "Normal Day",
+      "uk": "Штатний день"
+    },
+    "description": {
+      "en": "Typical weekday operations with solar generation.",
+      "uk": "Звичайний робочий день з генерацією СЕС."
+    },
+    "duration_minutes": 1440,
+    "mock_events": []
   },
   {
     "id": "voltage-sag",
-    "name": { "en": "Voltage Sag", "uk": "Просадка напруги" },
-    "description": { "en": "Brief grid voltage dip with automatic battery compensation.", "uk": "Короткочасна просадка напруги з компенсацією від АКБ." },
-    "duration_minutes": 60
+    "name": {
+      "en": "Voltage Sag",
+      "uk": "Просадка напруги"
+    },
+    "description": {
+      "en": "Brief grid voltage dip with automatic battery compensation.",
+      "uk": "Короткочасна просадка напруги з компенсацією від АКБ."
+    },
+    "duration_minutes": 60,
+    "mock_events": [
+      {
+        "at_minute": 5,
+        "duration_minutes": 2,
+        "type": "grid.voltage_sag"
+      }
+    ]
   },
   {
     "id": "extended-outage",
-    "name": { "en": "Extended Outage", "uk": "Тривале відключення" },
-    "description": { "en": "Prolonged grid outage triggering generator and battery management.", "uk": "Тривале відключення мережі з включенням генератора та керуванням АКБ." },
-    "duration_minutes": 480
+    "name": {
+      "en": "Extended Outage",
+      "uk": "Тривале відключення"
+    },
+    "description": {
+      "en": "Prolonged grid outage triggering generator and battery management.",
+      "uk": "Тривале відключення мережі з включенням генератора та керуванням АКБ."
+    },
+    "duration_minutes": 480,
+    "mock_events": [
+      {
+        "at_minute": 10,
+        "duration_minutes": 460,
+        "type": "grid.outage"
+      }
+    ]
   }
 ]

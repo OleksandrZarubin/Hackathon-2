@@ -32,3 +32,23 @@ describe("api client", () => {
     expect(s.total_alerts).toBe(s.objects.reduce((n, o) => n + o.alerts, 0));
   });
 });
+
+describe("request sharing", () => {
+  it("identical concurrent GETs share one adapter call; mutations do not", async () => {
+    const base = createMockAdapter();
+    let calls = 0;
+    setApiAdapter({ ...base, listObjects: async () => (calls++, base.listObjects()) });
+    await Promise.all([api.listObjects(), api.listObjects(), api.listObjects()]);
+    expect(calls).toBe(1);
+    await api.listObjects();
+    expect(calls).toBe(2);
+  });
+
+  it("does not forward object scope when the adapter lacks the capability", async () => {
+    const base = createMockAdapter();
+    const seen: unknown[] = [];
+    setApiAdapter({ ...base, capabilities: { ...base.capabilities, objectScopedSimulation: false }, startSimulation: async (id, opts) => (seen.push(opts), base.startSimulation(id)) });
+    await api.startSimulation("normal-day", { objectId: "school-a1" });
+    expect(seen).toEqual([undefined]);
+  });
+});

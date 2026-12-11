@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { DemoEngine, UnknownEntityError } from "./demoEngine";
+
+function clock(start = Date.UTC(2026, 11, 12, 10, 0, 0)) {
+  let t = start;
+  return { now: () => t, advance: (ms: number) => (t += ms) };
+}
+
+describe("DemoEngine (scripted mock, not physics)", () => {
+  it("starts idle with seeded history and contract-shaped objects", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    expect(e.status()).toMatchObject({ running: false, sim_time: 0, scenario_id: null });
+    const school = e.getObject("school-a1");
+    expect(school.status).toBe("ok");
+    expect(school.timeseries.length).toBeGreaterThan(0);
+    expect(school.timeseries.every((ch) => ch.data.length > 100)).toBe(true);
+    expect(school.anomaly_score).toBeNull();
+    expect("mock" in school).toBe(false);
+  });
+
+  it("advances by wall clock at speed_factor and is independent of read frequency", () => {
+    const a = clock();
+    const b = clock();
+    const fast = new DemoEngine(a.now);
+    const slow = new DemoEngine(b.now);
+    fast.start("extended-outage");
+    slow.start("extended-outage");
+    for (let i = 0; i < 30; i++) {
+      a.advance(1000);
+      fast.status(); // polled every second
+    }
+    b.advance(30_000); // read once
+    expect(fast.status().sim_time).toBe(30);
+    expect(slow.status().sim_time).toBe(30);
+    expect(fast.getObject("school-a1").resources).toEqual(slow.getObject("school-a1").resources);
+  });
+
+  it("extended outage takes the grid offline, drains storage and raises alerts", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    const before = e.getObject("school-a1").resources.find((r) => r.resource_id === "battery-dc")!.level;
+    e.start("extended-outage");
+    c.advance(60_000); // 60 simulated minutes (outage from minute 10)
+    const school = e.getObject("school-a1");
+    const grid = school.resources.find((r) => r.resource_id === "grid-ac")!;
+    const battery = school.resources.find((r) => r.resource_id === "battery-dc")!;
+    expect(grid.status).toBe("offline");
+    expect(battery.level).toBeLessThan(before);
+    expect(battery.trend).toBe("falling");
+    expect(school.status).not.toBe("ok");
+    expect(school.alerts.map((a) => a.code)).toContain("grid.outage");
+    expect(school.equipment?.find((x) => x.id === "elevator-1")?.status).toBe("offline");
+    expect(school.consumers?.find((x) => x.id === "elevator")?.powered).toBe(false);
+    const voltage = school.timeseries.find((ch) => ch.quantity === "electricity.voltage")!;
+    expect(voltage.data.at(-1)!.value).toBe(0);
+    expect(e.listEvents().some((ev) => ev.code === "grid.outage" && ev.object_id === "school-a1" && ev.resolved_at === null)).toBe(true);
+  });
+
+  it("scopes a run to one object when object_id is given", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    e.start("extended-outage", "hospital-b2");
+    c.advance(30_000);
+    expect(e.getObject("hospital-b2").alerts.some((a) => a.code === "grid.outage")).toBe(true);
+    expect(e.getObject("school-a1").alerts).toEqual([]);
+    expect(e.status().object_id).toBe("hospital-b2");
+  });
+
+  it("pause stops time; step advances one minute; speed changes rate", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    e.start("normal-day");
+    c.advance(5000);
+    e.stop();
+    c.advance(60_000);
+    expect(e.status()).toMatchObject({ running: false, sim_time: 5 });
+    expect(e.step()).toBe(6);
+    e.setSpeed(600);
+    e.start("normal-day");
+    c.advance(1000);
+    expect(e.status().sim_time).toBe(16);
+    expect(() => e.setSpeed(0)).toThrow(RangeError);
+  });
+
+  it("auto-stops at the scenario duration", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    e.start("voltage-sag"); // 60 min
+    c.advance(120_000);
+    expect(e.status()).toMatchObject({ running: false, sim_time: 60 });
+    expect(e.listEvents()[0].code).toBe("simulation.finished");
+  });
+
+  it("voltage sag shows in telemetry and resolves afterwards", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    e.start("voltage-sag"); // sag at minute 5 for 2 minutes
+    c.advance(6000);
+    const v = () => e.getObject("school-a1").timeseries.find((ch) => ch.quantity === "electricity.voltage")!.data.at(-1)!.value;
+    expect(v()).toBe(198);
+    c.advance(5000);
+    expect(v()).toBeGreaterThan(220);
+    const sag = e.listEvents().find((ev) => ev.code === "grid.voltage_sag" && ev.object_id === "school-a1");
+    expect(sag?.resolved_at).not.toBeNull();
+  });
+
+  it("demo controls inject incidents, change levels and add notices", () => {
+    const e = new DemoEngine(clock().now);
+    e.setIncident("water-station-d4", "connectivity_loss", true);
+    expect(e.incidents("water-station-d4").connectivity_loss).toBe(true);
+    const st = e.getObject("water-station-d4");
+    expect(st.resources.find((r) => r.kind === "connectivity")!.status).toBe("offline");
+    expect(st.alerts.map((a) => a.code)).toContain("connectivity.loss");
+
+    e.setResourceLevel("school-a1", "battery-dc", 10);
+    const school = e.getObject("school-a1");
+    expect(school.resources.find((r) => r.resource_id === "battery-dc")).toMatchObject({ level: 10, status: "critical" });
+    expect(school.alerts.map((a) => a.code)).toContain("resource.below_reserve");
+
+    e.injectNotice(null);
+    expect(e.listEvents()[0].code).toBe("demo.notice");
+    expect(() => e.setResourceLevel("school-a1", "nope", 1)).toThrow(UnknownEntityError);
+  });
+
+  it("savePlan only journals (safety rule 4)", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    e.start("normal-day");
+    c.advance(3000);
+    const before = { status: e.status(), obj: e.getObject("school-a1") };
+    const plan = e.savePlan([{ consumer_id: "cafeteria", action: "shed" }]);
+    expect(e.status()).toEqual(before.status);
+    expect(e.getObject("school-a1").resources).toEqual(before.obj.resources);
+    expect(e.listEvents()[0]).toMatchObject({ code: "plan.saved", decision: plan.plan_id });
+  });
+
+  it("reset restores fixtures and resolves open events", () => {
+    const c = clock();
+    const e = new DemoEngine(c.now);
+    e.start("extended-outage");
+    c.advance(30_000);
+    e.reset();
+    expect(e.status()).toMatchObject({ running: false, sim_time: 0, scenario_id: null });
+    expect(e.getObject("school-a1").alerts).toEqual([]);
+    expect(e.listEvents().filter((ev) => ev.severity !== "info" && ev.resolved_at === null)).toEqual([]);
+  });
+
+  it("rejects unknown scenarios and objects", () => {
+    const e = new DemoEngine(clock().now);
+    expect(() => e.start("bogus")).toThrow(UnknownEntityError);
+    expect(() => e.getObject("nope")).toThrow(UnknownEntityError);
+  });
+});

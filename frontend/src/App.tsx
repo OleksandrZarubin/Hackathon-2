@@ -4,14 +4,15 @@
  */
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AppLayout from "./app/AppLayout";
+import { resolveAppMode, type AppMode } from "./app/appMode";
 import NotFoundPage from "./app/NotFoundPage";
-import { NAV_ROUTES } from "./app/routes";
+import { routesFor } from "./app/routes";
 
-export function AppRoutes() {
+export function AppRoutes({ mode = resolveAppMode() }: { mode?: AppMode }) {
   return (
     <Routes>
-      <Route element={<AppLayout />}>
-        {NAV_ROUTES.flatMap(({ path, aliases = [], navKey, Component }) =>
+      <Route element={<AppLayout mode={mode} />}>
+        {routesFor(mode).flatMap(({ path, aliases = [], navKey, Component }) =>
           [path, ...aliases].map((p) => <Route key={`${navKey}:${p}`} path={p} element={<Component />} />),
         )}
         <Route path="*" element={<NotFoundPage />} />

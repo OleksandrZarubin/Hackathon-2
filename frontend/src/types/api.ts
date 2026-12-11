@@ -59,6 +59,10 @@ export interface ResourceState {
   capacity: number | null;
   status: HealthStatus;
   trend: Trend;
+  /** PROPOSED (not in contract): Resource.kind from object.schema.json. */
+  kind?: ResourceKind;
+  /** PROPOSED (not in contract): Resource.reserve_level from the object config. */
+  reserve_level?: number | null;
 }
 
 export interface TimeSeriesPoint {
@@ -83,6 +87,71 @@ export interface ObjectDetail {
   resources: ResourceState[];
   timeseries: TimeSeriesChannel[];
   alerts: AlertItem[];
+  /** PROPOSED (not in contract): consumers from the object config, with runtime state. */
+  consumers?: ConsumerState[];
+  /** PROPOSED (not in contract): equipment from the object config, with runtime state. */
+  equipment?: EquipmentState[];
+  /** PROPOSED (not in contract): maintenance reminders. */
+  maintenance?: MaintenanceItem[];
+  /** PROPOSED (not in contract): advisory ML anomaly score, 0..1 (ADR-003). */
+  anomaly_score?: number | null;
+}
+
+// --- PROPOSED extensions -------------------------------------------------
+// Optional, additive fields the UI is prepared for. They are NOT in
+// contracts/openapi.json yet; the real backend does not send them. The UI
+// shows "unavailable" when absent. Names follow contracts/object.schema.json.
+
+/** Resource.kind enum from contracts/object.schema.json. */
+export type ResourceKind = "electricity" | "water" | "heat" | "fuel" | "connectivity" | "generic";
+
+/** Equipment.type enum from contracts/object.schema.json. */
+export type EquipmentType =
+  | "solar_array"
+  | "battery"
+  | "grid_connection"
+  | "generator"
+  | "pump"
+  | "storage_tank"
+  | "heat_source"
+  | "elevator"
+  | "lighting"
+  | "network_link"
+  | "load"
+  | "custom";
+
+export interface ConsumerDemand {
+  resource: Slug;
+  nominal: number;
+  unit: string;
+  min_operational?: number | null;
+}
+
+export interface ConsumerState {
+  id: Slug;
+  name: LocalizedText;
+  priority: Priority;
+  sheddable: boolean;
+  demands: ConsumerDemand[];
+  equipment?: Slug | null;
+  /** Runtime: is the consumer currently supplied? */
+  powered?: boolean;
+}
+
+export interface EquipmentState {
+  id: Slug;
+  type: EquipmentType;
+  name: LocalizedText;
+  resource?: Slug | null;
+  status: HealthStatus;
+}
+
+export interface MaintenanceItem {
+  id: string;
+  equipment_id: Slug;
+  message: LocalizedText;
+  due_at: string; // ISO-8601
+  overdue: boolean;
 }
 
 // --- Event Journal ---
@@ -107,6 +176,8 @@ export interface SimulationStatus {
   sim_time: number; // simulated minutes
   real_time: number; // wall-clock seconds
   speed_factor: number;
+  /** PROPOSED (not in contract): object the run is scoped to. */
+  object_id?: Slug | null;
 }
 
 export interface SavedPlan {

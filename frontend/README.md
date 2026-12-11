@@ -5,57 +5,94 @@ React 19 + TypeScript + Vite SPA for SEAC (Smart Energy & Autonomy Coordinator).
 ## Commands
 
 ```bash
-npm install
+npm ci                   # install from lockfile
 npm run dev              # dev server (data source from .env.local, see below)
 npm run typecheck        # tsc -b
 npm run lint             # oxlint
-npm test                 # vitest (jsdom)
+npm test                 # vitest (jsdom); fails on any console.error
 npm run build            # typecheck + production build
 ```
 
 ## Data source: Mock API ↔ FastAPI
 
-All data goes through `src/api/client.ts` (`api.*`). It delegates to an
-`ApiAdapter` (`src/api/adapter.ts`), of which there are two:
+All data goes through `src/api/client.ts` (`api.*`), which delegates to an
+`ApiAdapter` (`src/api/adapter.ts`):
 
 | Adapter | File | When |
 |---|---|---|
-| Mock (in-browser, stateful simulation) | `src/api/adapters/mockAdapter.ts` | `VITE_USE_MOCK=true`, or `?api=mock` |
+| Mock: stateful **demo** engine in the browser | `src/api/adapters/mockAdapter.ts` + `src/mocks/demoEngine.ts` | `VITE_USE_MOCK=true`, or `?api=mock` |
 | HTTP (contracts/openapi.json) | `src/api/adapters/httpAdapter.ts` | default, or `?api=http` |
 
-`?api=…` in the URL overrides the env setting and is remembered in localStorage
-(`seac-api-mode`), so a demo can switch sources without a rebuild. The header
-badge shows the active source.
+`?api=…` overrides the env setting and is remembered in localStorage (`seac-api-mode`).
+In mock mode a banner and the header badge say the data is demo data.
 
-HTTP base URL: `VITE_API_BASE`. Leave it empty in development — the Vite dev
-server proxies `/api` and `/health` to `VITE_PROXY_TARGET` (default
-`http://localhost:8000`). See `.env.example`.
+- **Capabilities.** `adapter.capabilities` says what the source supports beyond the agreed
+  contract (scenario catalogue, speed control, object-scoped runs). The UI only enables those
+  controls when the flag is true, so it never calls an endpoint the backend hasn't agreed.
+- **Demo controls.** `adapter.demo` exists on the mock only: incidents, resource levels, notices
+  and speed. It drives the mock-only card on the Demo panel.
+- **Request sharing.** Identical concurrent GETs share one request.
+- **HTTP base URL.** `VITE_API_BASE`, empty in dev, in which case the Vite proxy forwards `/api`
+  and `/health` to `VITE_PROXY_TARGET`.
 
-Both adapters throw `ApiError` (`kind`: network / timeout / not_found / http / parse);
-`QueryState` renders localized messages for them.
+### The demo engine is not physics
 
-Mock fixtures live in `src/mocks/*.json` and are contract-shaped
-(`mocks.test.ts` guards that). Summaries, alert counts and timeseries are
-derived, so adding an object = adding one entry to `objects.json`.
+`src/mocks/demoEngine.ts` moves levels by fixed per-minute drift values from
+`src/mocks/objects.json` and flips flags for scenario events (grid outage, voltage sag).
+- **Time.** Simulated time advances from the wall clock at `speed_factor`. State is brought up
+  to date when it's read, so polling frequency never changes the result.
+- **State.** All of it is in memory: a full page reload resets it. Navigating inside the app
+  keeps it.
+
+Physical modelling is the backend's job.
+
+## Polling
+
+There is one mechanism, `useApiQuery` (`src/hooks/useApiQuery.ts`), with intervals set in
+`POLL`: live object state every 2 s, lists and events every 3 s, simulation status every 1 s.
+- Results are keyed by deps, so you never see the previous object's data.
+- Stale responses are dropped.
+- A tick is skipped while a request is still in flight.
+- The last good data is kept on failure and flagged with `isStale`; `DataFreshness` shows it.
+- `refresh()` forces a new request.
+
+Polling only reads. It never advances the simulation.
+
+## Contract and proposed fields
+
+`src/types/api.ts` mirrors `contracts/openapi.json`. Fields marked **PROPOSED** are optional
+and not in the contract yet: `ResourceState.kind`/`reserve_level`, `ObjectDetail.consumers`/
+`equipment`/`maintenance`/`anomaly_score`, `SimulationStatus.object_id`. The mock sends them;
+with the real API the UI shows "unavailable" (or infers resource kinds from telemetry
+quantity codes and units, marked with `*`). All normalisation lives in `src/domain/`.
+
+## UI mode
+
+`VITE_PUBLIC_MODE=true` (or `?public=1`) hides operator screens such as the Demo panel.
+**This is not access control.** The backend must authorize simulation endpoints.
 
 ## Structure
 
 ```
 src/
-  api/          client, adapter interface, adapters, errors
-  app/          layout, route table, 404
-  components/   shared UI (LanguageToggle, ApiModeBadge, QueryState)
-  hooks/        useApiQuery (loading/error/polling)
+  api/          client, adapter interface + capabilities, adapters, errors
+  app/          layout, route table (operatorOnly), app mode, 404
+  components/   shared UI (see FRONTEND_STATUS.md for the list)
+  domain/       view-model logic: resource kinds, services, quantities, formatting, status
+  hooks/        useApiQuery (polling), useSelectedObject, useSeriesColors
   i18n/         en.ts (reference), uk.ts, localized.ts (LocalizedText picker)
-  mocks/        fixtures
+  mocks/        fixtures + demo engine
   pages/        five screens
-  types/api.ts  mirrors contracts/openapi.json
+  styles/       tokens.css (design tokens) → base, layout, components
+  types/api.ts  mirrors contracts/openapi.json (+ PROPOSED optional fields)
 ```
 
 ## Rules
 
-- No `fetch`/`axios` in pages — use `api` from `src/api/client.ts` via `useApiQuery`.
-- No hardcoded user-visible text — `t("…")`; add keys to **both** `en.ts` and `uk.ts`
-  (compile-time + `i18n.test.ts` enforce parity). Backend `LocalizedText` → `useLocalized().loc()`.
-- Never assume a fixed list of objects or resources — render what the API returns.
-- Styling in `src/index.css` is temporary/neutral until designer tokens arrive (F5).
+- No `fetch`/`axios` in pages. Use `api` from `src/api/client.ts` via `useApiQuery`.
+- No hardcoded user-visible text. Use `t("…")` and add every key to **both** `en.ts` and
+  `uk.ts`; the compiler and `i18n.test.ts` enforce parity. Backend `LocalizedText` goes through
+  `useLocalized().loc()`. Units go through `domain/format.ts`.
+- Never assume a fixed list of objects, categories or resources: render what the API returns.
+  A subsystem the object doesn't have is "not applicable", never "OK".
+- Styling: replace `styles/tokens.css` with the designer's tokens. Components reference tokens only.

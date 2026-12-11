@@ -1,15 +1,12 @@
 /**
- * Mock adapter — in-memory implementation of the API contract.
- *
- * Stateful where it matters for demoing the UI without a backend:
- * the simulation can be started, stepped, stopped and reset, and saved
- * plans are appended to the event journal. All returned values are deep
- * copies, so components cannot mutate fixtures.
+ * Mock adapter — contract-shaped API backed by the scripted DemoEngine.
+ * All data is DEMO data (the UI shows a banner in mock mode).
  */
 import type { ApiAdapter } from "../adapter";
 import { ApiError } from "../errors";
-import { generateTimeseries, mockEvents, mockObjects, mockScenarios } from "../../mocks";
-import type { EventJournalEntry, ObjectDetail, ObjectSummary, SavedPlan, SimulationStatus } from "../../types/api";
+import { DemoEngine, UnknownEntityError } from "../../mocks/demoEngine";
+import { mockScenarios } from "../../mocks";
+import type { ScenarioInfo } from "../../types/api";
 
 export interface MockAdapterOptions {
   /** Artificial latency in ms, to exercise loading states. */
@@ -18,154 +15,72 @@ export interface MockAdapterOptions {
   now?: () => number;
 }
 
-const STEP_MINUTES = 15;
-const SPEED_FACTOR = 60; // 1 wall second = 1 simulated minute
-
-export function toSummary(d: ObjectDetail): ObjectSummary {
-  return {
-    id: d.id,
-    name: d.name,
-    category: d.category,
-    status: d.status,
-    autonomy_hours: d.autonomy_hours,
-    alerts: d.alerts.filter((a) => !a.acknowledged).length,
-  };
-}
-
 export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: MockAdapterOptions = {}): ApiAdapter {
-  const objects: ObjectDetail[] = structuredClone(mockObjects).map((o) => ({
-    ...o,
-    timeseries: o.timeseries.length ? o.timeseries : generateTimeseries(o),
-  }));
-  const events: EventJournalEntry[] = structuredClone(mockEvents);
+  const engine = new DemoEngine(now);
 
-  // Simulation state. `runningSince` is the wall-clock ms when the current run segment began.
-  let sim: SimulationStatus = { scenario_id: null, running: false, sim_time: 0, real_time: 0, speed_factor: SPEED_FACTOR };
-  let runningSince: number | null = null;
-  let seq = 0;
-
-  const respond = async <T>(value: T): Promise<T> => {
+  /** Runs `fn` after the simulated latency, mapping engine errors to ApiError. */
+  const respond = async <T>(path: string, fn: () => T, notFoundStatus = 404): Promise<T> => {
     if (latencyMs > 0) await new Promise((r) => setTimeout(r, latencyMs));
-    return structuredClone(value);
-  };
-
-  const findObject = (id: string, path: string): ObjectDetail => {
-    const o = objects.find((x) => x.id === id);
-    if (!o) throw new ApiError("not_found", path, 404);
-    return o;
-  };
-
-  /** Folds elapsed wall time of the running segment into sim state. */
-  const settle = () => {
-    if (sim.running && runningSince !== null) {
-      const t = now();
-      const elapsedS = (t - runningSince) / 1000;
-      sim = {
-        ...sim,
-        real_time: sim.real_time + elapsedS,
-        sim_time: sim.sim_time + (elapsedS * sim.speed_factor) / 60,
-      };
-      runningSince = t;
+    try {
+      return structuredClone(fn());
+    } catch (e) {
+      if (e instanceof UnknownEntityError) throw new ApiError("not_found", path, notFoundStatus);
+      if (e instanceof RangeError) throw new ApiError("http", path, 422, e.message);
+      throw e;
     }
   };
 
-  const journal = (entry: Omit<EventJournalEntry, "id" | "raised_at" | "resolved_at" | "decision"> & { decision?: string | null }) => {
-    events.unshift({
-      id: `mock-evt-${++seq}`,
-      raised_at: new Date(now()).toISOString(),
-      resolved_at: null,
-      decision: null,
-      ...entry,
-    });
-  };
+  const scenarios = (): ScenarioInfo[] =>
+    mockScenarios.map(({ id, name, description, duration_minutes }) => ({ id, name, description, duration_minutes }));
 
   return {
     mode: "mock",
+    capabilities: { scenarioCatalog: true, speedControl: true, objectScopedSimulation: true },
 
-    health: () => respond({ status: "ok", version: "mock", ts: new Date(now()).toISOString() }),
+    health: () => respond("/health", () => ({ status: "ok", version: "mock", ts: new Date(now()).toISOString() })),
 
-    listObjects: () => respond(objects.map(toSummary)),
+    listObjects: () => respond("/api/v1/objects", () => engine.listObjects()),
+    getObject: (id) => respond(`/api/v1/objects/${id}`, () => engine.getObject(id)),
+    getTimeseries: (id, q = {}) =>
+      respond(`/api/v1/objects/${id}/timeseries`, () => {
+        const limit = q.limit ?? 200;
+        return engine
+          .getObject(id)
+          .timeseries.filter((c) => !q.resource || c.resource_id === q.resource)
+          .map((c) => ({ ...c, data: (q.since !== undefined ? c.data.filter((p) => p.ts >= q.since!) : c.data).slice(-limit) }));
+      }),
+    getObjectAlerts: (id) => respond(`/api/v1/objects/${id}/alerts`, () => engine.getObject(id).alerts),
 
-    getObject: async (id) => respond(findObject(id, `/api/v1/objects/${id}`)),
+    listEvents: (q = {}) =>
+      respond("/api/v1/events", () => {
+        const offset = q.offset ?? 0;
+        const limit = q.limit ?? 50;
+        return engine
+          .listEvents()
+          .filter((e) => !q.object_id || e.object_id === q.object_id)
+          .filter((e) => !q.severity || e.severity === q.severity)
+          .sort((a, b) => b.raised_at.localeCompare(a.raised_at))
+          .slice(offset, offset + limit);
+      }),
 
-    getTimeseries: async (id, q = {}) => {
-      const o = findObject(id, `/api/v1/objects/${id}/timeseries`);
-      const limit = q.limit ?? 200;
-      const channels = o.timeseries
-        .filter((c) => !q.resource || c.resource_id === q.resource)
-        .map((c) => {
-          const pts = q.since !== undefined ? c.data.filter((p) => p.ts >= q.since!) : c.data;
-          return { ...c, data: pts.slice(-limit) };
-        });
-      return respond(channels);
-    },
+    listScenarios: () => respond("/api/v1/scenarios", scenarios),
+    simulationStatus: () => respond("/api/v1/simulation/status", () => engine.status()),
+    startSimulation: (scenarioId, opts) =>
+      respond("/api/v1/simulation/start", () => {
+        engine.start(scenarioId, opts?.objectId);
+        return { started: true, scenario_id: scenarioId };
+      }),
+    stopSimulation: () => respond("/api/v1/simulation/stop", () => (engine.stop(), { stopped: true })),
+    stepSimulation: () => respond("/api/v1/simulation/step", () => ({ sim_time: engine.step() })),
+    resetSimulation: () => respond("/api/v1/simulation/reset", () => (engine.reset(), { reset: true })),
+    savePlan: (actions) => respond("/api/v1/simulation/plan/save", () => engine.savePlan(actions)),
 
-    getObjectAlerts: async (id) => respond(findObject(id, `/api/v1/objects/${id}/alerts`).alerts),
-
-    listEvents: (q = {}) => {
-      const offset = q.offset ?? 0;
-      const limit = q.limit ?? 50;
-      const filtered = events
-        .filter((e) => !q.object_id || e.object_id === q.object_id)
-        .filter((e) => !q.severity || e.severity === q.severity)
-        .sort((a, b) => b.raised_at.localeCompare(a.raised_at));
-      return respond(filtered.slice(offset, offset + limit));
-    },
-
-    listScenarios: () => respond(mockScenarios),
-
-    simulationStatus: () => {
-      settle();
-      return respond(sim);
-    },
-
-    startSimulation: async (scenarioId) => {
-      if (!mockScenarios.some((s) => s.id === scenarioId)) {
-        throw new ApiError("http", "/api/v1/simulation/start", 422, `Unknown scenario: ${scenarioId}`);
-      }
-      settle();
-      sim = { ...sim, scenario_id: scenarioId, running: true };
-      runningSince = now();
-      journal({ object_id: null, code: "simulation.started", severity: "info", message: { en: "Simulation started", uk: "Симуляцію запущено" }, params: { scenario_id: scenarioId } });
-      return respond({ started: true, scenario_id: scenarioId });
-    },
-
-    stopSimulation: async () => {
-      settle();
-      sim = { ...sim, running: false };
-      runningSince = null;
-      return respond({ stopped: true });
-    },
-
-    stepSimulation: async () => {
-      settle();
-      sim = { ...sim, sim_time: sim.sim_time + STEP_MINUTES };
-      return respond({ sim_time: sim.sim_time });
-    },
-
-    resetSimulation: async () => {
-      sim = { scenario_id: null, running: false, sim_time: 0, real_time: 0, speed_factor: SPEED_FACTOR };
-      runningSince = null;
-      return respond({ reset: true });
-    },
-
-    // Safety rule 4: saving a plan only journals it — it never changes simulator state.
-    savePlan: async (actions) => {
-      const plan: SavedPlan = {
-        plan_id: `mock-plan-${++seq}`,
-        scenario_id: sim.scenario_id ?? "none",
-        created_at: new Date(now()).toISOString(),
-        actions: structuredClone(actions),
-      };
-      journal({
-        object_id: null,
-        code: "plan.saved",
-        severity: "info",
-        message: { en: "Operator saved a resource-saving plan", uk: "Оператор зберіг план економії ресурсів" },
-        params: { plan_id: plan.plan_id, actions: actions.length },
-        decision: plan.plan_id,
-      });
-      return respond(plan);
+    demo: {
+      setSpeed: (f) => respond("demo:speed", () => engine.setSpeed(f)),
+      setIncident: (id, incident, active) => respond("demo:incident", () => engine.setIncident(id, incident, active)),
+      getIncidents: (id) => respond("demo:incidents", () => engine.incidents(id)),
+      setResourceLevel: (id, rid, level) => respond("demo:level", () => engine.setResourceLevel(id, rid, level)),
+      injectNotice: (id) => respond("demo:notice", () => engine.injectNotice(id)),
     },
   };
 }

@@ -1,0 +1,23 @@
+/* Element defaults. */
+*, *::before, *::after { box-sizing: border-box; }
+:root { color-scheme: light dark; font: var(--font-size-base)/1.5 var(--font-sans); color: var(--text); background: var(--bg); }
+body { margin: 0; }
+h1, h2, h3 { line-height: 1.2; margin: 0 0 var(--space-2); }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1.05rem; }
+a { color: var(--accent); }
+code { font-family: var(--font-mono); font-size: 0.875em; }
+button, select, input { font: inherit; color: inherit; }
+button {
+  padding: var(--space-1) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.button--primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+select, input { padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-height: 2.25rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--text-muted); }
+.small { font-size: var(--font-size-small); }
+.text-critical { color: var(--status-critical); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

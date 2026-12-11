@@ -11,7 +11,7 @@
  * Every adapter implements `ApiAdapter`, so switching sources never changes
  * component code. Tests can inject an adapter with `setApiAdapter()`.
  */
-import type { ApiAdapter, ApiMode, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
+import type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, EventsQuery, PlanAction, StartOptions, TimeseriesQuery } from "./adapter";
 import { createHttpAdapter } from "./adapters/httpAdapter";
 import type { CommunityStatus } from "../types/api";
 
@@ -55,6 +55,20 @@ function adapter(): Promise<ApiAdapter> {
   return adapterPromise;
 }
 
+/**
+ * Identical GETs issued while one is in flight share its promise, so several
+ * components polling the same endpoint cause a single request.
+ */
+const inflight = new Map<string, Promise<unknown>>();
+function shared<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const existing = inflight.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const p = run().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+const read = <T>(key: string, call: (a: ApiAdapter) => Promise<T>) => shared(`${currentMode}:${key}`, async () => call(await adapter()));
+
 /** Active data source (for the header indicator). */
 export function getApiMode(): ApiMode {
   return currentMode;
@@ -64,6 +78,17 @@ export function getApiMode(): ApiMode {
 export function setApiAdapter(next: ApiAdapter): void {
   currentMode = next.mode;
   adapterPromise = Promise.resolve(next);
+  inflight.clear();
+}
+
+/** Capabilities of the active adapter beyond the agreed contract. */
+export async function getCapabilities(): Promise<ApiCapabilities> {
+  return (await adapter()).capabilities;
+}
+
+/** Mock-only demo controls; null with the real backend. */
+export async function getDemoControls(): Promise<DemoControls | null> {
+  return (await adapter()).demo ?? null;
 }
 
 /** Persist a data-source choice and drop the cached adapter. */
@@ -75,28 +100,33 @@ export function setApiMode(mode: ApiMode): void {
   }
   currentMode = mode;
   adapterPromise = null;
+  inflight.clear();
 }
 
 // ---- Public API surface ------------------------------------------------
 
 export const api = {
-  health: async () => (await adapter()).health(),
+  health: () => read("health", (a) => a.health()),
 
-  listObjects: async () => (await adapter()).listObjects(),
-  getObject: async (id: string) => (await adapter()).getObject(id),
-  getTimeseries: async (id: string, query?: TimeseriesQuery) => (await adapter()).getTimeseries(id, query),
-  getObjectAlerts: async (id: string) => (await adapter()).getObjectAlerts(id),
+  listObjects: () => read("objects", (a) => a.listObjects()),
+  getObject: (id: string) => read(`object:${id}`, (a) => a.getObject(id)),
+  getTimeseries: (id: string, query?: TimeseriesQuery) => read(`ts:${id}:${JSON.stringify(query ?? {})}`, (a) => a.getTimeseries(id, query)),
+  getObjectAlerts: (id: string) => read(`alerts:${id}`, (a) => a.getObjectAlerts(id)),
 
-  listEvents: async (query?: EventsQuery) => (await adapter()).listEvents(query),
+  listEvents: (query?: EventsQuery) => read(`events:${JSON.stringify(query ?? {})}`, (a) => a.listEvents(query)),
 
-  listScenarios: async () => (await adapter()).listScenarios(),
-  simulationStatus: async () => (await adapter()).simulationStatus(),
-  startSimulation: async (scenarioId: string) => (await adapter()).startSimulation(scenarioId),
+  listScenarios: () => read("scenarios", (a) => a.listScenarios()),
+  simulationStatus: () => read("sim-status", (a) => a.simulationStatus()),
+  // Mutations are never shared.
+  startSimulation: async (scenarioId: string, options?: StartOptions) => {
+    const a = await adapter();
+    return a.startSimulation(scenarioId, a.capabilities.objectScopedSimulation ? options : undefined);
+  },
   stopSimulation: async () => (await adapter()).stopSimulation(),
   stepSimulation: async () => (await adapter()).stepSimulation(),
   resetSimulation: async () => (await adapter()).resetSimulation(),
   savePlan: async (actions: PlanAction[]) => (await adapter()).savePlan(actions),
-} satisfies Omit<ApiAdapter, "mode">;
+} satisfies Omit<ApiAdapter, "mode" | "capabilities" | "demo">;
 
 /** Derived aggregate for the Resident Dashboard. */
 export async function getCommunityStatus(): Promise<CommunityStatus> {
@@ -109,5 +139,5 @@ export async function getCommunityStatus(): Promise<CommunityStatus> {
   };
 }
 
-export type { ApiAdapter, ApiMode, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
+export type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, DemoIncident, EventsQuery, PlanAction, StartOptions, TimeseriesQuery } from "./adapter";
 export { ApiError, errorMessageKey, isApiError } from "./errors";

@@ -1,40 +1,30 @@
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import { errorMessageKey } from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "./states";
 
 interface Props {
   loading: boolean;
   error: unknown;
   hasData: boolean;
+  /** Data loaded but has nothing to show. */
+  isEmpty?: boolean;
+  emptyTitle?: string;
   onRetry?: () => void;
   children: ReactNode;
 }
 
 /**
- * Standard loading / error wrapper for query-driven sections.
- * Shows stale data with an inline error if a refresh fails.
+ * Loading → error → empty → content. With stale data and a failed refresh,
+ * the content stays visible (last good state) under an inline error.
  */
-export default function QueryState({ loading, error, hasData, onRetry, children }: Props) {
-  const { t } = useTranslation();
-  const err = error ? errorMessageKey(error) : null;
-  const errorBox = err && (
-    <div className="notice notice--error" role="alert">
-      <span>{t("common.error")}: {t(err.key, err.params ?? {})}</span>
-      {onRetry && (
-        <button type="button" onClick={onRetry}>
-          {t("common.retry")}
-        </button>
-      )}
-    </div>
-  );
-
+export default function QueryState({ loading, error, hasData, isEmpty, emptyTitle, onRetry, children }: Props) {
   if (!hasData) {
-    if (errorBox) return errorBox;
-    if (loading) return <p className="muted" role="status">{t("common.loading")}</p>;
+    if (error) return <ErrorState error={error} onRetry={onRetry} />;
+    if (loading) return <LoadingState />;
   }
+  if (hasData && isEmpty) return <EmptyState title={emptyTitle} />;
   return (
     <>
-      {errorBox}
+      {error ? <ErrorState error={error} onRetry={onRetry} inline /> : null}
       {children}
     </>
   );

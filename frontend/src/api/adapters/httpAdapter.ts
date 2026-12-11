@@ -49,6 +49,8 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, fetchImpl }: Ht
 
   return {
     mode: "http",
+    // Flip a flag once the matching contract change is agreed (see FRONTEND_NEXT.md).
+    capabilities: { scenarioCatalog: false, speedControl: false, objectScopedSimulation: false },
     health: () => get("/health"),
 
     listObjects: () => get("/api/v1/objects"),
@@ -63,6 +65,7 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, fetchImpl }: Ht
     // TODO(contract): switch to GET /api/v1/scenarios once it is added to openapi.json.
     listScenarios: async (): Promise<ScenarioInfo[]> => structuredClone([...BUILTIN_SCENARIOS]),
     simulationStatus: () => get("/api/v1/simulation/status"),
+    // Contract body is { scenario_id } only; object scoping is not sent until agreed.
     startSimulation: (scenarioId) => post("/api/v1/simulation/start", { scenario_id: scenarioId }),
     stopSimulation: () => post("/api/v1/simulation/stop"),
     stepSimulation: () => post("/api/v1/simulation/step"),

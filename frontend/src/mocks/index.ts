@@ -1,39 +1,51 @@
 /**
- * Typed mock fixtures (contract-shaped, see contracts/openapi.json).
+ * Typed mock fixtures — DEMO DATA, not produced by the simulator.
  *
- * Edit the JSON files to try different states; the mock adapter derives
- * object summaries, alert lists and timeseries from them, so a new object
- * only needs to be added to objects.json.
+ * objects.json = contract-shaped `ObjectDetail` (+ PROPOSED optional fields,
+ * see types/api.ts) with a mock-only `mock` block that drives the demo
+ * engine (demoEngine.ts). The `mock` block is stripped before data leaves
+ * the mock adapter. scenarios.json mirrors configs/scenarios/*.json with a
+ * mock-only `mock_events` script. Shape is guarded by mocks.test.ts.
  */
-import type { EventJournalEntry, ObjectDetail, ScenarioInfo, TimeSeriesChannel } from "../types/api";
+import type { EventJournalEntry, ObjectDetail, ScenarioInfo } from "../types/api";
 import eventsJson from "./events.json";
 import objectsJson from "./objects.json";
 import scenariosJson from "./scenarios.json";
 
-// JSON imports widen literal unions (status, severity…); fixture shape is checked in mocks.test.ts.
-export const mockObjects = objectsJson as unknown as ObjectDetail[];
-export const mockEvents = eventsJson as unknown as EventJournalEntry[];
-export const mockScenarios = scenariosJson as unknown as ScenarioInfo[];
-
-/** Reference time for generated history: fixtures are anchored to this instant. */
-export const MOCK_NOW_EPOCH_S = Date.UTC(2026, 11, 11, 20, 0, 0) / 1000;
-
-/**
- * Deterministic synthetic history for each resource: `points` samples at
- * `stepS` spacing ending at MOCK_NOW_EPOCH_S, drifting toward the current
- * level according to the resource trend.
- */
-export function generateTimeseries(detail: ObjectDetail, points = 48, stepS = 900): TimeSeriesChannel[] {
-  return detail.resources.map((r, ri) => {
-    const span = r.capacity ?? Math.max(Math.abs(r.level), 1);
-    const slope = r.trend === "rising" ? -0.004 : r.trend === "falling" ? 0.004 : 0;
-    const data = Array.from({ length: points }, (_, i) => {
-      const stepsBack = points - 1 - i;
-      const wave = Math.sin((i + ri * 7) / 4) * span * 0.02;
-      const raw = r.level + slope * stepsBack * span + (stepsBack === 0 ? 0 : wave);
-      const clamped = r.capacity !== null ? Math.min(Math.max(raw, 0), r.capacity) : raw;
-      return { ts: MOCK_NOW_EPOCH_S - stepsBack * stepS, value: Math.round(clamped * 100) / 100 };
-    });
-    return { resource_id: r.resource_id, quantity: "level", unit: r.unit, data };
-  });
+/** How a telemetry channel's value is produced by the demo engine. */
+export interface MockChannelSpec {
+  resource_id: string;
+  quantity: string;
+  unit: string;
+  /** level: resource level · percent: level/capacity×100 · fixed: base ± amplitude wobble */
+  source: "level" | "percent" | "fixed";
+  base?: number;
+  amplitude?: number;
+  /** Report 0 while the resource is offline (grid voltage/current/import). */
+  zero_when_offline?: boolean;
 }
+
+export interface MockBehaviour {
+  /** Resource that goes offline during a grid outage (null = no grid feed). */
+  grid_resource: string | null;
+  /** Equipment that stops during a grid outage. */
+  grid_dependent_equipment: string[];
+  /** Demo drift per simulated minute, by resource id. Not a physical model. */
+  drift: { normal: Record<string, number>; outage: Record<string, number> };
+  channels: MockChannelSpec[];
+}
+
+export type MockObjectFixture = Omit<ObjectDetail, "timeseries"> & { mock: MockBehaviour };
+
+export interface MockScenarioEvent {
+  at_minute: number;
+  duration_minutes: number;
+  type: "grid.outage" | "grid.voltage_sag";
+}
+
+export type MockScenarioFixture = ScenarioInfo & { mock_events: MockScenarioEvent[] };
+
+// JSON imports widen literal unions (status, severity…); shape is checked in mocks.test.ts.
+export const mockObjects = objectsJson as unknown as MockObjectFixture[];
+export const mockEvents = eventsJson as unknown as EventJournalEntry[];
+export const mockScenarios = scenariosJson as unknown as MockScenarioFixture[];

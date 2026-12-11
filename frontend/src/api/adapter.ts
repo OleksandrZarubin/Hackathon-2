@@ -40,8 +40,41 @@ export interface EventsQuery {
 
 export type PlanAction = Record<string, unknown>;
 
+/**
+ * What the active data source supports beyond the agreed contract. The UI
+ * enables the matching controls only when a flag is true, so it never calls
+ * an endpoint the backend has not agreed to.
+ */
+export interface ApiCapabilities {
+  /** Scenario list comes from the API (false = built-in catalogue). */
+  scenarioCatalog: boolean;
+  /** `speed_factor` can be changed at runtime. */
+  speedControl: boolean;
+  /** A run can be scoped to one object (`object_id`). */
+  objectScopedSimulation: boolean;
+}
+
+export interface StartOptions {
+  /** Only sent when `capabilities.objectScopedSimulation` is true. */
+  objectId?: string | null;
+}
+
+export type DemoIncident = "grid_outage" | "connectivity_loss" | "water_supply_loss";
+
+/** Mock-only demo controls (absent on the HTTP adapter). */
+export interface DemoControls {
+  setSpeed(factor: number): Promise<void>;
+  setIncident(objectId: string, incident: DemoIncident, active: boolean): Promise<void>;
+  getIncidents(objectId: string): Promise<Record<DemoIncident, boolean>>;
+  setResourceLevel(objectId: string, resourceId: string, level: number): Promise<void>;
+  injectNotice(objectId: string | null): Promise<void>;
+}
+
 export interface ApiAdapter {
   readonly mode: ApiMode;
+  readonly capabilities: ApiCapabilities;
+  /** Present only on the mock adapter. */
+  readonly demo?: DemoControls;
 
   health(): Promise<HealthResponse>;
 
@@ -54,7 +87,7 @@ export interface ApiAdapter {
 
   listScenarios(): Promise<ScenarioInfo[]>;
   simulationStatus(): Promise<SimulationStatus>;
-  startSimulation(scenarioId: string): Promise<StartSimulationResponse>;
+  startSimulation(scenarioId: string, options?: StartOptions): Promise<StartSimulationResponse>;
   stopSimulation(): Promise<StopSimulationResponse>;
   stepSimulation(): Promise<StepSimulationResponse>;
   resetSimulation(): Promise<ResetSimulationResponse>;

@@ -11,8 +11,8 @@
     "params": {
       "duration_minutes": 65
     },
-    "raised_at": "2026-12-11T18:00:00Z",
-    "resolved_at": null,
+    "raised_at": "2026-12-10T18:00:00Z",
+    "resolved_at": "2026-12-10T21:00:00Z",
     "decision": null
   },
   {
@@ -27,8 +27,8 @@
     "params": {
       "soc_pct": 24.0
     },
-    "raised_at": "2026-12-11T18:45:00Z",
-    "resolved_at": null,
+    "raised_at": "2026-12-10T18:45:00Z",
+    "resolved_at": "2026-12-10T21:45:00Z",
     "decision": null
   },
   {
@@ -44,8 +44,8 @@
       "voltage_v": 198.0,
       "duration_ms": 450
     },
-    "raised_at": "2026-12-11T14:22:00Z",
-    "resolved_at": "2026-12-11T14:22:01Z",
+    "raised_at": "2026-12-10T14:22:00Z",
+    "resolved_at": "2026-12-10T14:22:01Z",
     "decision": null
   },
   {
@@ -61,8 +61,8 @@
       "level_m3": 42.0,
       "reserve_m3": 60.0
     },
-    "raised_at": "2026-12-11T19:10:00Z",
-    "resolved_at": null,
+    "raised_at": "2026-12-10T19:10:00Z",
+    "resolved_at": "2026-12-10T21:10:00Z",
     "decision": null
   },
   {
@@ -77,7 +77,7 @@
     "params": {
       "scenario_id": "extended-outage"
     },
-    "raised_at": "2026-12-11T17:55:00Z",
+    "raised_at": "2026-12-10T17:55:00Z",
     "resolved_at": null,
     "decision": null
   }

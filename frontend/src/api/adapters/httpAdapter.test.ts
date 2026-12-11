@@ -38,10 +38,11 @@ describe("http adapter", () => {
     expect(JSON.parse(String(second[1].body))).toEqual({ object_id: "school-a1", scenario_id: "normal-day" });
   });
 
-  it("reports B2 capabilities: speed only at start, no autoplay", () => {
+  it("reports optimizer capability (backend B3/B4)", () => {
     const api = createHttpAdapter({ baseUrl: "", fetchImpl: vi.fn() });
-    expect(api.capabilities).toEqual({ scenarioCatalog: false, runtimeSpeed: false, autoAdvance: false });
+    expect(api.capabilities).toEqual({ optimizer: true });
   });
+
 
   it("maps 404, HTTP errors and network failures to ApiError kinds", async () => {
     const notFound = createHttpAdapter({ baseUrl: "", fetchImpl: async () => new Response("", { status: 404 }) });
@@ -64,10 +65,52 @@ describe("http adapter", () => {
     await expect(api.listObjects()).rejects.toMatchObject({ kind: "timeout" });
   });
 
-  it("serves the built-in scenario catalogue until the contract has an endpoint", async () => {
-    const fetchImpl = vi.fn();
+  it("calls the B3/B4 endpoints with contract paths and bodies", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
     const api = createHttpAdapter({ baseUrl: "", fetchImpl });
-    expect((await api.listScenarios()).map((s) => s.id)).toEqual(["normal-day", "voltage-sag", "extended-outage"]);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    await api.listScenarios();
+    await api.pauseSimulation();
+    await api.resumeSimulation();
+    await api.setSimulationSpeed(10);
+    await api.getRuntimeState();
+    await api.getForecast(2880);
+    await api.getOptimizationPlan({ target_horizon_minutes: 4320 });
+    await api.compareStrategies({ target_horizon_minutes: 1440, forecast_horizon_minutes: 2880 });
+    await api.virtualExecute({ shed_consumer_ids: ["gym"], horizon_minutes: 4320 });
+    await api.savePlan([]);
+    const calls = fetchImpl.mock.calls.map((c) => {
+      const [url, init] = c as unknown as [string, RequestInit];
+      return `${init.method} ${url}${init.body ? ` ${String(init.body)}` : ""}`;
+    });
+    expect(calls).toEqual([
+      "GET /api/v1/simulation/scenarios",
+      "POST /api/v1/simulation/pause",
+      "POST /api/v1/simulation/resume",
+      'POST /api/v1/simulation/speed {"speed_factor":10}',
+      "GET /api/v1/simulation/runtime-state",
+      "GET /api/v1/simulation/forecast?horizon_minutes=2880",
+      "GET /api/v1/simulation/optimization/plan?target_horizon_minutes=4320",
+      "GET /api/v1/simulation/compare?target_horizon_minutes=1440&forecast_horizon_minutes=2880",
+      'POST /api/v1/simulation/plan/virtual-execute {"shed_consumer_ids":["gym"],"horizon_minutes":4320}',
+      "POST /api/v1/simulation/plan/save []",
+    ]);
   });
+
+  it("maps 401/409 and sends X-Demo-Token only on mutating requests when set", async () => {
+    const seen: Array<string | null> = [];
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).get("X-Demo-Token"));
+      return jsonResponse({});
+    });
+    const api = createHttpAdapter({ baseUrl: "", fetchImpl, getDemoToken: () => "secret" });
+    await api.simulationStatus();
+    await api.stepSimulation();
+    expect(seen).toEqual([null, "secret"]);
+
+    const unauth = createHttpAdapter({ baseUrl: "", fetchImpl: async () => new Response("", { status: 401 }) });
+    await expect(unauth.stepSimulation()).rejects.toMatchObject({ kind: "unauthorized", status: 401 });
+    const conflict = createHttpAdapter({ baseUrl: "", fetchImpl: async () => new Response("", { status: 409 }) });
+    await expect(conflict.getForecast()).rejects.toMatchObject({ kind: "conflict", status: 409 });
+  });
+
 });

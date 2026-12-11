@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import i18n from "../i18n";
 import type { ObjectDetail, ResourceState, TimeSeriesChannel } from "../types/api";
 import { formatHours, formatQuantity, formatSimTime, unitLabel } from "./format";
-import { baselineVsSeac, limitingResource, safePlan, type PlanAction } from "./optimizer";
+import { autonomyView, baselineVsSeac, safePlan, shedIds } from "./optimizer";
+import { action, BEYOND, comparison, NA, ra } from "../test/b4Fixtures";
 import { buildChartSections, chartGroupOf, latestValue, timeBaseOf, withRequiredSections } from "./quantities";
 import { energyReserve, fillRatio, indoorTemperature, resolveResourceKind, serviceView } from "./resources";
 import { worstStatus } from "./status";
@@ -126,23 +127,22 @@ describe("formatting", () => {
   });
 });
 
-describe("optimizer view models (UI side; no B3/B4 contract yet)", () => {
-  const action = (consumerId: string, extra: Partial<PlanAction> = {}): PlanAction => ({ consumerId, consumerName: L(consumerId), action: "shed", priorityRank: 1, ...extra });
-  const consumer = (id: string, priority: "critical" | "normal", sheddable: boolean) => ({ id, name: L(id), priority, sheddable, demands: [] });
-
-  it("limitingResource picks the smallest finite autonomy", () => {
-    expect(limitingResource([{ resourceId: "a", name: L("a"), hours: 5 }, { resourceId: "b", name: L("b"), hours: 2 }, { resourceId: "c", name: L("c"), hours: null }])?.resourceId).toBe("b");
-    expect(limitingResource([{ resourceId: "c", name: L("c"), hours: null }])).toBeNull();
+describe("optimizer helpers (B3/B4 contract)", () => {
+  it("autonomyView distinguishes hours, beyond-horizon and not-applicable", () => {
+    expect(autonomyView(ra(5), 4320)).toEqual({ kind: "hours", hours: 5 });
+    expect(autonomyView(BEYOND, 4320)).toEqual({ kind: "beyondHorizon", horizonHours: 72 });
+    expect(autonomyView(NA, 4320)).toEqual({ kind: "notApplicable" });
+    expect(autonomyView(ra(null), 4320)).toEqual({ kind: "unknown" });
   });
-  it("safePlan never presents shedding a critical or non-sheddable consumer (S-2)", () => {
-    const plan = [action("fridge", { priorityRank: 2 }), action("lights", { priorityRank: 1 }), action("icu", { priority: "critical" }), action("pump"), action("pump", { action: "restore" })];
-    const { actions, blocked } = safePlan(plan, [consumer("icu", "critical", false), consumer("pump", "normal", false)]);
-    expect(actions.map((a) => `${a.action}:${a.consumerId}`)).toEqual(["shed:lights", "restore:pump", "shed:fridge"]);
-    expect(blocked).toEqual(["icu", "pump"]);
+  it("safePlan never presents shedding a critical consumer (S-2) and lists sheds first", () => {
+    const { actions, blocked } = safePlan([action("cafe", { action: "restore" }), action("icu", { priority: "critical" }), action("gym")]);
+    expect(actions.map((a) => `${a.action}:${a.consumer_id}`)).toEqual(["shed:gym", "restore:cafe"]);
+    expect(blocked).toEqual(["icu"]);
+    expect(shedIds([action("gym"), action("icu", { priority: "critical" }), action("cafe", { action: "restore" })])).toEqual(["gym"]);
   });
-  it("baselineVsSeac pairs the baseline with the best other strategy", () => {
-    const s = (id: string, h: number | null, baseline = false) => ({ id, name: L(id), autonomyHours: h, criticalServed: null, baseline });
-    expect(baselineVsSeac([s("base", 4, true), s("a", 6), s("b", 9)])).toMatchObject({ baseline: { id: "base" }, seac: { id: "b" } });
-    expect(baselineVsSeac([s("a", 6)])).toBeNull();
+  it("baselineVsSeac pairs strategy A with strategy C", () => {
+    const c = comparison();
+    expect(baselineVsSeac(c.outcomes)).toMatchObject({ baseline: { strategy: "A" }, seac: { strategy: "C" } });
+    expect(baselineVsSeac(c.outcomes.filter((o) => o.strategy !== "C"))).toBeNull();
   });
 });

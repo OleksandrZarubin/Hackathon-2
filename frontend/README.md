@@ -26,15 +26,18 @@ All data goes through `src/api/client.ts` (`api.*`), which delegates to an
 `?api=…` overrides the env setting and is remembered in localStorage (`seac-api-mode`).
 In mock mode a banner and the header badge say the data is demo data.
 
-- **Capabilities.** `adapter.capabilities` says what the source supports beyond the agreed
-  contract: `scenarioCatalog` (scenario list from the API), `runtimeSpeed` (change speed mid-run)
-  and `autoAdvance` (time moves on its own). Backend B2: all false — speed is sent only at start,
-  and simulated time moves only on `POST /simulation/step`, i.e. when the operator presses
-  Step / Step × N on the Demo panel. Polling never steps.
-- **Start (B2 contract).** `api.startSimulation({ object_id, scenario_id, speed_factor? })`. One
-  object is simulated at a time; the others return their configuration snapshot.
-- **Demo controls.** `adapter.demo` exists on the mock only: incidents, resource levels, notices
-  and speed. It drives the mock-only card on the Demo panel.
+- **Capabilities.** `adapter.capabilities.optimizer` says whether forecast / optimization plan /
+  strategy comparison / virtual execution are available (backend B3/B4: true; mock: false — the
+  frontend never fabricates forecasts).
+- **Simulation loop (B4).** `startSimulation({ object_id, scenario_id, speed_factor? })` loads a run
+  for ONE object; `resumeSimulation()` / `pauseSimulation()` drive the server's auto-advance loop;
+  `setSimulationSpeed()` changes speed mid-run; `stepSimulation()` advances one step on an explicit
+  operator click. Polling never steps.
+- **Optimizer endpoints** act on the active run only (409 → `ApiError` kind `conflict`). Plan and
+  comparison are slow (tens of seconds): call them on click only, never poll.
+- **Operator token.** If the server sets `SEAC_DEMO_TOKEN`, mutating requests need `X-Demo-Token`.
+  The operator enters it on the Demo panel (kept in `sessionStorage`, never in the bundle).
+- **Demo controls.** `adapter.demo` exists on the mock only: incidents, resource levels and notices. It drives the mock-only card on the Demo panel.
 - **Request sharing.** Identical concurrent GETs share one request.
 - **HTTP base URL.** `VITE_API_BASE`, empty in dev, in which case the Vite proxy forwards `/api`
   and `/health` to `VITE_PROXY_TARGET`.
@@ -43,10 +46,11 @@ In mock mode a banner and the header badge say the data is demo data.
 
 `src/mocks/demoEngine.ts` moves levels by fixed per-minute drift values from
 `src/mocks/objects.json` and flips flags for scenario events (grid outage, voltage sag).
-It mirrors the B2 shapes: one object per run, telemetry keyed by B2 channel keys
-(`voltage_v`, `battery_soc_percent`, …), `autonomy_hours: null`, Step only while running.
-Unlike B2 it advances time by itself (`autoAdvance: true`) so rehearsals don't need clicking.
-- **Time.** Simulated time advances from the wall clock at `speed_factor`. State is brought up
+It mirrors the contract shapes: one object per run, telemetry keyed by backend channel keys
+(`voltage_v`, `battery_soc_percent`, …), `autonomy_hours: null`, the B4 start/resume/pause loop
+and `runtime-state`.
+- **Time.** While auto-running, simulated time advances from the wall clock at `speed_factor`
+  simulated minutes per real second (contract wording). State is brought up
   to date when it's read, so polling frequency never changes the result.
 - **State.** All of it is in memory: a full page reload resets it. Navigating inside the app
   keeps it.
@@ -67,17 +71,16 @@ Polling only reads. It never advances the simulation.
 
 ## Contract and proposed fields
 
-`src/types/api.ts` mirrors `contracts/openapi.json` (B2: nullable `autonomy_hours`,
-`SimulationStatus.object_id`, start body with `object_id`). Fields marked **PROPOSED** are optional
+`src/types/api.ts` mirrors `contracts/openapi.json` (B3/B4). Fields marked **PROPOSED** are optional
 and not in the contract yet: `ResourceState.kind`/`reserve_level`, `ObjectDetail.consumers`/
 `equipment`/`maintenance`/`anomaly_score`.
 
-Telemetry: `domain/quantities.ts` maps B2 channel keys to charts (one unit per chart). B2 sends
-`ts` as simulated minutes (the contract says epoch seconds); `timeBaseOf()` detects which and the
-chart axis says so. Forecast/optimizer panels (`components/OptimizerPanels.tsx`) take UI view
-models from `domain/optimizer.ts` and show "pending B3/B4" until a contract exists. The mock sends them;
-with the real API the UI shows "unavailable" (or infers resource kinds from telemetry
-quantity codes and units, marked with `*`). All normalisation lives in `src/domain/`.
+Telemetry: `domain/quantities.ts` maps backend channel keys to charts (one unit per chart). `ts` is
+simulated minutes today (agreed: virtual Unix seconds + `simulation_minute` later); `timeBaseOf()`
+detects which and the chart axis says so. Forecast/optimizer panels (`components/OptimizerPanels.tsx`,
+wired in `pages/analytics/OptimizerSection.tsx`) render contract responses via `domain/optimizer.ts`.
+Where the API has no data the UI shows "unavailable" (or infers resource kinds, marked with `*`).
+All normalisation lives in `src/domain/`.
 
 ## UI mode
 

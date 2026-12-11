@@ -7,27 +7,38 @@
  */
 import type {
   AlertItem,
+  AutonomyForecastResponse,
+  DynamicPlanAction,
   EventJournalEntry,
   HealthResponse,
   ObjectDetail,
   ObjectSummary,
+  OptimizationPlanResponse,
+  PauseSimulationResponse,
   ResetSimulationResponse,
+  ResumeSimulationResponse,
+  RuntimeStateResponse,
   SavedPlan,
   ScenarioInfo,
   Severity,
   SimulationStatus,
+  SpeedSimulationResponse,
   StartSimulationRequest,
   StartSimulationResponse,
   StepSimulationResponse,
   StopSimulationResponse,
+  StrategyComparisonResponse,
   TimeSeriesChannel,
+  VirtualExecutionRequest,
+  VirtualExecutionResponse,
 } from "../types/api";
 
 export type ApiMode = "mock" | "http";
 
 export interface TimeseriesQuery {
+  /** Telemetry channel key, e.g. "battery_soc_percent". */
   resource?: string;
-  /** Unix epoch seconds (inclusive lower bound). */
+  /** Lower bound in the same unit as `TimeSeriesPoint.ts` (inclusive). */
   since?: number;
   limit?: number;
 }
@@ -39,30 +50,26 @@ export interface EventsQuery {
   offset?: number;
 }
 
-export type PlanAction = Record<string, unknown>;
+export interface PlanQuery {
+  /** Required by the backend. */
+  target_horizon_minutes: number;
+  forecast_horizon_minutes?: number;
+}
 
-/**
- * What the active data source supports beyond the agreed contract. The UI
- * enables the matching controls only when a flag is true, so it never calls
- * an endpoint the backend has not agreed to.
- */
+/** What the active data source supports. The UI only calls what is supported. */
 export interface ApiCapabilities {
-  /** Scenario list comes from the API (false = built-in catalogue). */
-  scenarioCatalog: boolean;
-  /** `speed_factor` can be changed while a run is active (start-time speed is always sent). */
-  runtimeSpeed: boolean;
   /**
-   * Simulated time advances on its own while running. False for backend B2:
-   * time moves only on POST /simulation/step, i.e. when the operator steps.
+   * Autonomy forecast, optimization plan, strategy comparison and virtual
+   * execution (backend B3/B4). False for the mock: the frontend never
+   * fabricates forecasts.
    */
-  autoAdvance: boolean;
+  optimizer: boolean;
 }
 
 export type DemoIncident = "grid_outage" | "connectivity_loss" | "water_supply_loss";
 
 /** Mock-only demo controls (absent on the HTTP adapter). */
 export interface DemoControls {
-  setSpeed(factor: number): Promise<void>;
   setIncident(objectId: string, incident: DemoIncident, active: boolean): Promise<void>;
   getIncidents(objectId: string): Promise<Record<DemoIncident, boolean>>;
   setResourceLevel(objectId: string, resourceId: string, level: number): Promise<void>;
@@ -88,9 +95,25 @@ export interface ApiAdapter {
   simulationStatus(): Promise<SimulationStatus>;
   startSimulation(request: StartSimulationRequest): Promise<StartSimulationResponse>;
   stopSimulation(): Promise<StopSimulationResponse>;
+  /** Stop the auto-advance loop, keep the run loaded. */
+  pauseSimulation(): Promise<PauseSimulationResponse>;
+  /** Start/continue the auto-advance loop (409 when no run is loaded). */
+  resumeSimulation(): Promise<ResumeSimulationResponse>;
+  setSimulationSpeed(speedFactor: number): Promise<SpeedSimulationResponse>;
   stepSimulation(): Promise<StepSimulationResponse>;
   resetSimulation(): Promise<ResetSimulationResponse>;
-  savePlan(actions: PlanAction[]): Promise<SavedPlan>;
+
+  /** Active run only (409 otherwise). */
+  getRuntimeState(): Promise<RuntimeStateResponse>;
+  getForecast(horizonMinutes?: number): Promise<AutonomyForecastResponse>;
+  /** Slow (seconds): call on demand, never poll. */
+  getOptimizationPlan(query: PlanQuery): Promise<OptimizationPlanResponse>;
+  /** Slowest endpoint: explicit user action only. */
+  compareStrategies(query: PlanQuery): Promise<StrategyComparisonResponse>;
+  /** Applies a shed set to a COPY of the twin; changes nothing live. */
+  virtualExecute(request: VirtualExecutionRequest): Promise<VirtualExecutionResponse>;
+  /** Journal only (safety S-4). */
+  savePlan(actions: DynamicPlanAction[]): Promise<SavedPlan>;
 }
 
 /** Builds `?a=1&b=2` from defined values only; returns "" when empty. */

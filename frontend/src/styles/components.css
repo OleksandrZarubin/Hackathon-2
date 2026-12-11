@@ -137,3 +137,12 @@
 .live-chip { display: inline-block; margin-left: var(--space-2); padding: 0 0.4em; border-radius: var(--radius); font-size: var(--font-size-small); font-weight: 600; color: var(--status-ok); border: 1px solid currentColor; }
 .live-note { margin: 0 0 var(--space-2); font-size: var(--font-size-small); color: var(--text-muted); }
 .live-note--live { color: var(--status-ok); font-weight: 600; }
+
+/* Forecast & optimization (B3/B4) */
+.optimizer-card > button { justify-self: start; }
+.plan-status { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius); font-weight: 600; border: 1px solid currentColor; }
+.plan-status--feasible, .plan-status--no_action_needed { color: var(--status-ok); }
+.plan-status--partial_solution { color: var(--status-degraded); }
+.plan-status--infeasible { color: var(--status-critical); }
+.optimizer-card--wide { grid-column: 1 / -1; }
+.live-chip--warn { color: var(--status-degraded); }

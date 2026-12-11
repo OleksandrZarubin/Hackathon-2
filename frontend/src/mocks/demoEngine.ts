@@ -6,15 +6,17 @@
  * just flip flags (grid outage, voltage sag). Physical calculations belong
  * to the backend Digital Twin (ARCHITECTURE.md).
  *
- * Time model: while running, simulated time advances from the wall clock
- * (`speed_factor` simulated seconds per wall second) in 1-minute steps.
- * State is brought up to date lazily on every read, so the result does NOT
- * depend on how often the UI polls — reads never drive the simulation.
- * (Backend B2 has no such autoplay: there, time moves only on POST /step.
- * The adapter advertises the difference via `capabilities.autoAdvance`.)
+ * Time model (mirrors backend B4): `start` loads a run without advancing;
+ * `resume` starts the auto-advance loop, `pause` stops it, `step` advances
+ * one minute while a run is loaded. While auto-running, simulated time
+ * follows the wall clock at `speed_factor` simulated MINUTES per real
+ * second (contract semantics). State is brought up to date lazily on every
+ * read, so the result does NOT depend on how often the UI polls — reads
+ * never drive the simulation.
  *
- * Mirrors the B2 contract: a run targets ONE object (the others keep their
- * snapshot), telemetry uses B2 channel keys, autonomy_hours is null.
+ * Mirrors the contract otherwise too: a run targets ONE object (the others
+ * keep their snapshot), telemetry uses backend channel keys, and
+ * autonomy_hours is null (the mock never fabricates a forecast).
  */
 import type {
   AlertItem,
@@ -25,7 +27,9 @@ import type {
   LocalizedText,
   ObjectDetail,
   ObjectSummary,
+  DynamicPlanAction,
   ResourceState,
+  RuntimeStateResponse,
   SavedPlan,
   SimulationStatus,
   TimeSeriesChannel,
@@ -33,7 +37,7 @@ import type {
 } from "../types/api";
 import { mockEvents, mockObjects, mockScenarios, type MockChannelSpec, type MockObjectFixture } from "./index";
 
-export const DEFAULT_SPEED_FACTOR = 60; // 1 wall second = 1 simulated minute
+export const DEFAULT_SPEED_FACTOR = 1; // simulated minutes per real second (backend default)
 const HISTORY_MINUTES = 120;
 const MAX_POINTS = 720;
 const MAX_STEPS_PER_READ = 2880;
@@ -41,6 +45,8 @@ const SAG_VOLTAGE = 198;
 const MOCK_SOURCE = "mock-demo";
 
 export class UnknownEntityError extends Error {}
+/** Needs an active run (backend answers 409). */
+export class NoActiveSimulationError extends Error {}
 
 interface ObjState {
   base: MockObjectFixture;
@@ -94,7 +100,7 @@ export class DemoEngine {
       name: o.base.name,
       category: o.base.category,
       status: o.status,
-      autonomy_hours: null, // B2: no forecast engine yet — never fabricate one
+      autonomy_hours: null, // the mock never fabricates a forecast
       alerts: o.alerts.filter((a) => !a.acknowledged).length,
     }));
   }
@@ -135,16 +141,52 @@ export class DemoEngine {
       this.resetState();
       this.sim = { ...this.sim, scenario_id: scenarioId, object_id: objectId };
     }
-    this.sim = { ...this.sim, running: true, speed_factor: speedFactor ?? this.sim.speed_factor };
-    this.runningSince = this.now();
+    this.sim = { ...this.sim, running: true, auto_running: false, speed_factor: speedFactor ?? this.sim.speed_factor };
+    this.runningSince = null;
     this.journal(null, "simulation.started", "info", { en: "Simulation started", uk: "Симуляцію запущено" }, { scenario_id: scenarioId });
   }
 
   stop(): void {
     this.advance();
-    if (this.sim.running) this.journal(null, "simulation.paused", "info", { en: "Simulation paused", uk: "Симуляцію призупинено" }, {});
-    this.sim = { ...this.sim, running: false };
+    if (this.sim.running) this.journal(null, "simulation.stopped", "info", { en: "Simulation stopped", uk: "Симуляцію зупинено" }, {});
+    this.sim = { ...this.sim, running: false, auto_running: false };
     this.runningSince = null;
+  }
+
+  /** Stop the auto-advance loop; the run stays loaded. */
+  pause(): void {
+    this.advance();
+    this.sim = { ...this.sim, auto_running: false };
+    this.runningSince = null;
+  }
+
+  /** Start/continue the auto-advance loop of the loaded run. */
+  resume(): void {
+    this.advance();
+    if (!this.sim.scenario_id) throw new NoActiveSimulationError();
+    this.sim = { ...this.sim, running: true, auto_running: true };
+    this.runningSince = this.now();
+  }
+
+  /** Per-consumer served state + per-equipment availability of the active run. */
+  runtimeState(): RuntimeStateResponse {
+    this.advance();
+    if (!this.sim.scenario_id || !this.sim.object_id) throw new NoActiveSimulationError();
+    const o = this.obj(this.sim.object_id);
+    return structuredClone({
+      object_id: o.base.id,
+      scenario_id: this.sim.scenario_id,
+      sim_time_minutes: this.sim.sim_time,
+      consumers: o.consumers.map((c) => ({
+        consumer_id: c.id,
+        name: c.name,
+        priority: c.priority,
+        sheddable: c.sheddable,
+        served: c.powered !== false,
+        unserved_reason: c.powered === false ? "insufficient_supply" : null,
+      })),
+      services: Object.fromEntries(o.equipment.map((e) => [e.id, e.status !== "offline"])),
+    });
   }
 
   /** Like B2: one step, only while running. */
@@ -166,7 +208,7 @@ export class DemoEngine {
   }
 
   /** Safety rule 4: saving a plan only journals it. */
-  savePlan(actions: Record<string, unknown>[]): SavedPlan {
+  savePlan(actions: DynamicPlanAction[]): SavedPlan {
     this.advance();
     const plan: SavedPlan = {
       plan_id: `mock-plan-${++this.seq}`,
@@ -218,7 +260,7 @@ export class DemoEngine {
   }
 
   private resetState() {
-    this.sim = { scenario_id: null, object_id: null, running: false, sim_time: 0, real_time: 0, speed_factor: this.sim?.speed_factor ?? DEFAULT_SPEED_FACTOR };
+    this.sim = { scenario_id: null, object_id: null, running: false, auto_running: false, sim_time: 0, real_time: 0, speed_factor: this.sim?.speed_factor ?? DEFAULT_SPEED_FACTOR };
     this.runningSince = null;
     this.carryMinutes = 0;
     // Resolve anything left open by a previous run.
@@ -263,12 +305,12 @@ export class DemoEngine {
   }
 
   private advance() {
-    if (!this.sim.running || this.runningSince === null) return;
+    if (!this.sim.running || !this.sim.auto_running || this.runningSince === null) return;
     const t = this.now();
     const elapsedS = (t - this.runningSince) / 1000;
     this.runningSince = t;
     this.sim = { ...this.sim, real_time: this.sim.real_time + elapsedS };
-    const minutes = (elapsedS * this.sim.speed_factor) / 60 + this.carryMinutes;
+    const minutes = elapsedS * this.sim.speed_factor + this.carryMinutes;
     const steps = Math.floor(minutes);
     this.carryMinutes = minutes - steps;
     for (let i = 0; i < Math.min(steps, MAX_STEPS_PER_READ) && this.sim.running; i++) this.stepOnce();
@@ -294,7 +336,7 @@ export class DemoEngine {
       this.sample(o);
     }
     if (scenario && m >= scenario.duration_minutes) {
-      this.sim = { ...this.sim, running: false };
+      this.sim = { ...this.sim, running: false, auto_running: false };
       this.runningSince = null;
       this.journal(null, "simulation.finished", "info", { en: "Scenario finished", uk: "Сценарій завершено" }, { scenario_id: scenario.id });
     }

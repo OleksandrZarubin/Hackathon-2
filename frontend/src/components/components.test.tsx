@@ -7,7 +7,8 @@ import ResourceLevelBar from "./ResourceLevelBar";
 import ServiceStatusCard from "./ServiceStatusCard";
 import StatusBadge from "./StatusBadge";
 import TelemetryChart from "./TelemetryChart";
-import { OptimizationPlanPanel, PlanConfirmation } from "./OptimizerPanels";
+import { OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, StrategyComparisonPanel } from "./OptimizerPanels";
+import { action, comparison, forecast, plan } from "../test/b4Fixtures";
 import userEvent from "@testing-library/user-event";
 import { ErrorState } from "./states";
 import { ApiError } from "../api/errors";
@@ -83,30 +84,51 @@ describe("shared components", () => {
     expect(screen.getByRole("cell", { name: "01:15" })).toBeInTheDocument();
   });
 
-  it("optimizer panels show pending states without data and never offer a critical shed", async () => {
-    const L = (s: string) => ({ en: s, uk: s });
-    const { rerender } = render(<OptimizationPlanPanel />);
-    expect(screen.getByText(/Очікує модуль оптимізації ресурсів/)).toBeInTheDocument();
+  it("optimizer panels show a reason without data and never offer a critical shed", () => {
+    const { rerender } = render(<OptimizationPlanPanel state={{ reason: "Ще не обчислено." }} consumerNames={{}} />);
+    expect(screen.getByText("Ще не обчислено.")).toBeInTheDocument();
+    rerender(<OptimizationPlanPanel state={{ loading: true }} consumerNames={{}} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Обчислення…");
     rerender(
       <OptimizationPlanPanel
-        plan={[{ consumerId: "icu", consumerName: L("ICU"), action: "shed", priorityRank: 1, priority: "critical" }, { consumerId: "gym", consumerName: L("Gym"), action: "shed", priorityRank: 2 }]}
-        consumers={[{ id: "icu", name: L("ICU"), priority: "critical", sheddable: false, demands: [] }]}
+        state={{ data: plan({ status: "partial_solution", actions: [action("gym"), action("icu", { priority: "critical" }), action("cafe", { action: "restore", reason_code: "optimizer.no_shed_needed" })] }) }}
+        consumerNames={{ gym: { en: "Gym", uk: "Спортзал" }, cafe: { en: "Cafe", uk: "Їдальня" } }}
       />,
     );
-    expect(screen.getByText("Gym")).toBeInTheDocument();
-    expect(screen.queryByText("ICU")).not.toBeInTheDocument();
-    expect(screen.getByText(/критичних споживачів ніколи не відключають/)).toBeInTheDocument();
+    expect(screen.getByText("Часткове рішення")).toBeInTheDocument();
+    expect(screen.getByText(/Ціль не досягається повністю/)).toBeInTheDocument();
+    expect(screen.getByText(/Відключити Спортзал/)).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "Їдальня" })).toBeInTheDocument();
+    expect(screen.getByText("Не потрібно для цього плану")).toBeInTheDocument();
+    expect(screen.queryByRole("rowheader", { name: "icu" })).not.toBeInTheDocument();
+    expect(screen.getByText(/критичні споживачі ніколи не відключаються\): icu/)).toBeInTheDocument();
   });
 
-  it("plan confirmation is disabled without a plan and only journals when confirmed", async () => {
+  it("forecast panels render hours, beyond-horizon and not-applicable per subsystem", () => {
+    render(<ResourceAutonomyPanel state={{ data: forecast() }} />);
+    const row = (name: string) => screen.getByRole("rowheader", { name: new RegExp(name) }).closest("tr")!;
+    expect(row("Електроживлення")).toHaveTextContent("Обмежує");
+    expect(row("Водопостачання")).toHaveTextContent("Понад");
+    expect(row("Опалення")).toHaveTextContent("Не передбачено");
+  });
+
+  it("strategy comparison shows A/B/C and baseline vs SEAC", () => {
+    render(<StrategyComparisonPanel state={{ data: comparison() }} />);
+    expect(screen.getByRole("rowheader", { name: "A · Без дій" })).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "C · Оптимізатор SEAC" })).toBeInTheDocument();
+    expect(screen.getByText(/базовий варіант vs SEAC/)).toBeInTheDocument();
+  });
+
+  it("plan confirmation is disabled without a plan and only journals the contract actions when confirmed", async () => {
     const saved: unknown[] = [];
     const base = createMockAdapter();
     setApiAdapter({ ...base, savePlan: async (a) => (saved.push(a), base.savePlan(a)) });
     const { rerender } = render(<PlanConfirmation />);
     expect(screen.getByRole("button", { name: "Підтвердити план" })).toBeDisabled();
-    rerender(<PlanConfirmation plan={[{ consumerId: "gym", consumerName: { en: "Gym", uk: "Спортзал" }, action: "shed", priorityRank: 1 }]} />);
+    const p = plan({ actions: [action("gym"), action("icu", { priority: "critical" })] });
+    rerender(<PlanConfirmation plan={p} />);
     await userEvent.click(screen.getByRole("button", { name: "Підтвердити план" }));
     expect(await screen.findByText(/План збережено в журналі/)).toBeInTheDocument();
-    expect(saved).toEqual([[{ consumer_id: "gym", action: "shed", priority_rank: 1 }]]);
+    expect(saved).toEqual([[action("gym")]]);
   });
 });

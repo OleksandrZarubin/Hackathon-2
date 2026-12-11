@@ -68,9 +68,17 @@ export function resourcesByKind(detail: ObjectDetail): Map<ResourceKind, Resourc
   return map;
 }
 
-export function serviceView(detail: ObjectDetail, id: ServiceId): ServiceView {
+/**
+ * `services` = RuntimeStateResponse.services of the active run (equipment id →
+ * powered). Used for the elevator when the object detail has no equipment.
+ */
+export function serviceView(detail: ObjectDetail, id: ServiceId, services?: Record<string, boolean> | null): ServiceView {
   if (id === "elevator") {
-    if (!detail.equipment) return { id, status: "unknown", resources: [], equipment: [] };
+    if (!detail.equipment) {
+      const lifts = Object.entries(services ?? {}).filter(([k]) => /elevator|lift/i.test(k));
+      if (lifts.length) return { id, status: lifts.every(([, on]) => on) ? "ok" : "offline", resources: [], equipment: [] };
+      return { id, status: "unknown", resources: [], equipment: [] };
+    }
     const lifts = detail.equipment.filter((e) => e.type === "elevator");
     return { id, status: worstStatus(lifts.map((e) => e.status)) ?? "not_applicable", resources: [], equipment: lifts };
   }

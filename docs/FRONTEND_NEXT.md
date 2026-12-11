@@ -21,27 +21,28 @@
    Remove it afterwards with `git worktree remove --force <path>`.
 
 ## 1. Priorities (demo first)
-1. **B3/B4 data:** once the handoff arrives, write one mapper from the API response to `OptimizerView` (`domain/optimizer.ts`) and use it in `AnalyticsPage.tsx` in place of `OPTIMIZER = {}`.
-   - Panels: Resource Autonomy, Limiting Resource, Plan, Recommended Actions, Strategy comparison, Baseline vs SEAC, Plan Confirmation.
-   - If B3 fills `autonomy_hours`, the Resident, Dispatcher and Analytics screens pick it up without changes.
-   - Keep `safePlan()`: critical consumers are never offered for shedding.
-2. **Design:** apply the designer's Resident and Demo layouts by swapping tokens and markup, keeping the components.
-3. **Event Journal:** `offset` pagination ("load more"); expandable `params` / `decision`. If the backend starts setting `resolved_at`, the "Active/Resolved" column already works.
-4. **Alert acknowledgement:** not in the contract. Propose `POST /alerts/{id}/ack` first.
-5. If the backend adds an autoplay loop: set `autoAdvance: true` in `httpAdapter.ts` and keep Step × N as a manual override.
+1. **Agreed backend changes** (FRONTEND_STATUS → "Agreed backend decisions"): when the contract arrives, sync types/adapters/mock/tests.
+   - `ts` as virtual Unix seconds + `simulation_minute`: use `simulation_minute` for the sim-time axis, then remove `timeBaseOf()`.
+   - `simulation_run_id`: add to types; optionally filter the journal by run.
+   - Real `ObjectDetail.alerts` and auto-resolved events need no UI emulation — just verify.
+2. **`speed_factor` semantics**: once Developer 1 settles it, restore a unit label on the Demo speed select (now neutral "×N") and align the mock.
+3. **Design:** apply the designer's Resident and Demo layouts by swapping tokens and markup, keeping the components.
+4. **Event Journal:** `offset` pagination ("load more"); expandable `params` / `decision`.
+5. **Alert acknowledgement:** not in the contract. Propose `POST /alerts/{id}/ack` first.
 
 ## 2. Known limitations
 - Only `school-a1` exists on the backend; the other three objects exist only in the mock.
-- B2 `ts` = simulated minutes (contract says epoch seconds); `timeBaseOf()` handles both. Remove the heuristic once this is settled.
+- Forecast / plan / compare / virtual-execute act on the **active run only** (409 otherwise); the UI calls them only for the active object. Plan ≈ 17 s, compare ≈ 21 s on the real backend (click-only, 120 s timeout).
+- The mock never provides forecasts or plans (`capabilities.optimizer = false`).
+- `estimated_resource_effect` (free English text) is not shown.
 - Resource kind inference, marked `*`, stays until `kind` is in `ResourceState`.
 - The Dispatcher loads N object details per poll; fine for a few objects.
-- Analytics chunk is about 443 kB (Recharts, lazy).
-- Public mode is UI only. The backend must protect the simulation endpoints.
+- Public mode is UI only. Set `SEAC_DEMO_TOKEN` on the server to really protect mutating endpoints; the operator enters it on the Demo panel.
 
 ## 3. Next-session prompt (copy-paste)
 
 ```
-# SEAC — FRONTEND: B3/B4 DATA + DESIGN
+# SEAC — FRONTEND: AGREED CONTRACT CHANGES + DESIGN
 
 You are Developer 2 (frontend) on SEAC. Branch: feature/frontend only. Do not merge into main.
 Presentation is 13 December.
@@ -51,8 +52,8 @@ design/ (if present), origin/feature/backend (BACKEND_STATUS.md, FRONTEND_API_HA
 Do not change backend/, configs/ or contracts/ without agreement with Developer 1.
 
 1. Sync with the contract: types, mocks with mocks.test.ts, adapters, capabilities. Normalise in src/domain/.
-2. B3/B4: map the handoff responses into OptimizerView (domain/optimizer.ts) and pass them to the panels in AnalyticsPage.
-   Do not invent fields; anything missing stays "pending".
+2. If the contract now has virtual-epoch ts + simulation_minute, simulation_run_id, real ObjectDetail.alerts and
+   auto-resolved events (agreed 2026-12-12): sync types, adapters, mock, tests. Do not emulate anything not in the contract.
 3. If design/ has the Resident and Demo mockups: apply them through tokens.css and the layout CSS, reusing the components.
 4. Event Journal: offset pagination plus params/decision details.
 5. Check against the real backend in a scratch worktree (see FRONTEND_NEXT.md §0.5), in both EN and UK.

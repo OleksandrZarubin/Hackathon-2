@@ -2,20 +2,21 @@
  * Demo Control Panel (operator only; hidden in public mode — not a security
  * boundary, the backend must authorize simulation endpoints).
  *
- * - Backend B2 contract: a run targets ONE object — start sends
- *   { object_id, scenario_id, speed_factor }.
+ * - A run targets ONE object — start sends { object_id, scenario_id, speed_factor }.
+ * - Backend B4 loop: start loads the run, then Play (POST /resume) starts the
+ *   server-side auto-advance loop and Pause (POST /pause) stops it; Stop ends
+ *   the run. Speed (simulated minutes per real second) can change mid-run.
+ * - Manual "Step × N" (paused runs only): N sequential POST /step on that
+ *   explicit click, cancellable.
  * - Per-action busy + error state; SimulationStatus polled every second.
  *   Polling only reads: it never steps the simulation.
- * - Backend B2 has no autoplay loop (`capabilities.autoAdvance` false):
- *   simulated time moves only when the operator presses Step. "Step × N"
- *   sends N sequential steps on that explicit click and can be cancelled.
- * - Speed is sent at start; it can change mid-run only where supported (mock).
+ * - Optional operator token (X-Demo-Token) for servers that set SEAC_DEMO_TOKEN.
  * - Mock-only demo controls (incidents, levels, notices) when using the Mock API.
  */
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { api, getCapabilities, getDemoControls, type DemoIncident } from "../../api/client";
+import { api, getDemoControls, getDemoToken, setDemoToken, type DemoIncident } from "../../api/client";
 import ObjectSelector from "../../components/ObjectSelector";
 import QueryState from "../../components/QueryState";
 import { ErrorState } from "../../components/states";
@@ -24,11 +25,16 @@ import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { rememberObject, SELECTED_OBJECT_KEY } from "../../hooks/useSelectedObject";
 import { useLocalized } from "../../i18n/localized";
 
-const SPEEDS = [1, 10, 60, 300, 600];
+/**
+ * speed_factor values. Contract: simulated minutes per real second; backend
+ * B4 currently sleeps step_seconds / speed_factor, i.e. ×60 = 1 sim min/s
+ * (reported to Developer 1). Shown as a neutral "×N" until that is settled.
+ */
+const SPEEDS = [1, 10, 60, 120, 300];
 const STEP_BATCHES = [1, 10, 30, 60];
 const DEFAULT_SPEED = 60;
 const INCIDENTS: DemoIncident[] = ["grid_outage", "connectivity_loss", "water_supply_loss"];
-type Action = "start" | "stop" | "step" | "reset" | "speed" | "demo";
+type Action = "start" | "resume" | "pause" | "stop" | "step" | "reset" | "speed" | "demo";
 
 function rememberedObject(): string {
   try {
@@ -43,7 +49,6 @@ export default function DemoPage() {
   const { lang, loc } = useLocalized();
   const scenarios = useApiQuery(() => api.listScenarios(), []);
   const objects = useApiQuery(() => api.listObjects(), []);
-  const caps = useApiQuery(getCapabilities, []);
   const status = useApiQuery(() => api.simulationStatus(), [], { pollMs: POLL.simulation });
 
   const [selected, setSelected] = useState("");
@@ -57,7 +62,8 @@ export default function DemoPage() {
 
   const s = status.data;
   const running = !!s?.running;
-  const scenarioId = selected || scenarios.data?.[0]?.id || "";
+  const auto = running && !!s?.auto_running;
+  const scenarioId = (running && s?.scenario_id) || selected || scenarios.data?.[0]?.id || "";
   const remembered = rememberedObject();
   const objectId = objectChoice || s?.object_id || (objects.data?.some((o) => o.id === remembered) ? remembered : "") || objects.data?.[0]?.id || "";
   const scenarioName = (id: string | null | undefined) => (id ? loc(scenarios.data?.find((x) => x.id === id)?.name) || id : t("common.notAvailable"));
@@ -90,7 +96,7 @@ export default function DemoPage() {
 
   const changeSpeed = (f: number) => {
     setSpeed(f);
-    if (running && caps.data?.runtimeSpeed) void act("speed", async () => (await getDemoControls())?.setSpeed(f));
+    if (running) void act("speed", () => api.setSimulationSpeed(f));
   };
 
   return (
@@ -117,19 +123,18 @@ export default function DemoPage() {
               ))}
             </select>
             {scenarios.data && <span className="muted small">{loc(scenarios.data.find((x) => x.id === scenarioId)?.description)}</span>}
-            {caps.data && !caps.data.scenarioCatalog && <span className="muted small">{t("demo.builtinCatalog")}</span>}
           </div>
 
           <div className="field">
             <label htmlFor="demo-speed">{t("demo.speed")}</label>
-            <select id="demo-speed" value={speed} disabled={busy !== null || (running && !caps.data?.runtimeSpeed)} onChange={(e) => changeSpeed(Number(e.target.value))}>
-              {SPEEDS.map((f) => (
+            <select id="demo-speed" value={running && s ? s.speed_factor : speed} disabled={busy !== null} onChange={(e) => changeSpeed(Number(e.target.value))}>
+              {(running && s && !SPEEDS.includes(s.speed_factor) ? [s.speed_factor, ...SPEEDS] : SPEEDS).map((f) => (
                 <option key={f} value={f}>
-                  ×{f}
+                  {t("demo.speedOption", { value: formatNumber(f, lang) })}
                 </option>
               ))}
             </select>
-            {caps.data && !caps.data.autoAdvance && <span className="muted small">{t("demo.speedInformational")}</span>}
+            <span className="muted small">{t("demo.speedHint")}</span>
           </div>
 
           <div className="button-row">
@@ -142,13 +147,23 @@ export default function DemoPage() {
                 act("start", async () => {
                   await api.startSimulation({ object_id: objectId, scenario_id: scenarioId, speed_factor: speed });
                   rememberObject(objectId);
+                  await api.resumeSimulation();
                 })
               }
             >
               {busy === "start" ? t("demo.starting") : t("demo.start")}
             </button>
+            {auto ? (
+              <button type="button" disabled={busy !== null} aria-busy={busy === "pause"} onClick={() => act("pause", () => api.pauseSimulation())}>
+                {t("demo.pause")}
+              </button>
+            ) : (
+              <button type="button" disabled={busy !== null || !running} aria-busy={busy === "resume"} onClick={() => act("resume", () => api.resumeSimulation())}>
+                {t("demo.resume")}
+              </button>
+            )}
             <button type="button" disabled={busy !== null || !running} onClick={() => act("stop", () => api.stopSimulation())}>
-              {t("demo.pause")}
+              {t("demo.stop")}
             </button>
             <button type="button" disabled={busy !== null} onClick={() => act("reset", () => api.resetSimulation())}>
               {t("demo.reset")}
@@ -157,7 +172,7 @@ export default function DemoPage() {
 
           <fieldset className="fieldset">
             <legend>{t("demo.advance")}</legend>
-            {caps.data && !caps.data.autoAdvance && <p className="muted small">{t("demo.manualAdvance")}</p>}
+            <p className="muted small">{t("demo.manualAdvance")}</p>
             <div className="inline-form">
               <div className="field">
                 <label htmlFor="demo-batch">{t("demo.stepsPerClick")}</label>
@@ -169,7 +184,7 @@ export default function DemoPage() {
                   ))}
                 </select>
               </div>
-              <button type="button" disabled={busy !== null || !running} aria-busy={busy === "step"} onClick={() => void stepMany(batch)}>
+              <button type="button" disabled={busy !== null || !running || auto} aria-busy={busy === "step"} onClick={() => void stepMany(batch)}>
                 {batch === 1 ? t("demo.step") : t("demo.stepN", { count: batch })}
               </button>
               {busy === "step" && progress && progress.total > 1 && (
@@ -184,7 +199,10 @@ export default function DemoPage() {
               )}
             </div>
             {!running && <p className="muted small">{t("demo.stepNeedsRun")}</p>}
+            {auto && <p className="muted small">{t("demo.stepNeedsPause")}</p>}
           </fieldset>
+
+          <OperatorToken />
 
           {actionError && (
             <div>
@@ -204,7 +222,7 @@ export default function DemoPage() {
                 <dl className="kv">
                   <dt>{t("demo.state")}</dt>
                   <dd>
-                    <span className={`run-state run-state--${running ? "running" : "stopped"}`}>{running ? t("demo.running") : s.scenario_id ? t("demo.paused") : t("demo.idle")}</span>
+                    <span className={`run-state run-state--${auto ? "running" : "stopped"}`}>{auto ? t("demo.running") : running ? t("demo.paused") : s.scenario_id ? t("demo.stopped") : t("demo.idle")}</span>
                   </dd>
                   <dt>{t("demo.object")}</dt>
                   <dd>{objectName(s.object_id)}</dd>
@@ -213,7 +231,7 @@ export default function DemoPage() {
                   <dt>{t("demo.simTime")}</dt>
                   <dd>{formatSimTime(s.sim_time, t)}</dd>
                   <dt>{t("demo.speed")}</dt>
-                  <dd>×{formatNumber(s.speed_factor, lang)}</dd>
+                  <dd>{t("demo.speedOption", { value: formatNumber(s.speed_factor, lang) })}</dd>
                   <dt>{t("demo.realTime")}</dt>
                   <dd>{t("demo.seconds", { value: formatNumber(s.real_time, lang) })}</dd>
                 </dl>
@@ -230,6 +248,33 @@ export default function DemoPage() {
         <MockDemoControls disabled={busy !== null} onAction={(fn) => act("demo", fn)} />
       </div>
     </section>
+  );
+}
+
+/** Operator token for servers that enforce X-Demo-Token (kept for this tab only). */
+function OperatorToken() {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(() => getDemoToken() ?? "");
+  const [saved, setSaved] = useState(() => !!getDemoToken());
+  return (
+    <details className="fieldset">
+      <summary>{t("demo.token.title")}</summary>
+      <form
+        className="inline-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setDemoToken(value.trim());
+          setSaved(!!value.trim());
+        }}
+      >
+        <div className="field">
+          <label htmlFor="demo-token">{t("demo.token.label")}</label>
+          <input id="demo-token" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
+        </div>
+        <button type="submit">{t("demo.token.save")}</button>
+      </form>
+      <p className="muted small">{saved ? t("demo.token.set") : t("demo.token.hint")}</p>
+    </details>
   );
 }
 

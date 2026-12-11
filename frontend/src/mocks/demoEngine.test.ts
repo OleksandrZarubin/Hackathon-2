@@ -1,5 +1,6 @@
+import { action } from "../test/b4Fixtures";
 import { describe, expect, it } from "vitest";
-import { DemoEngine, UnknownEntityError } from "./demoEngine";
+import { DemoEngine, NoActiveSimulationError, UnknownEntityError } from "./demoEngine";
 
 function clock(start = Date.UTC(2026, 11, 12, 10, 0, 0)) {
   let t = start;
@@ -26,6 +27,8 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const slow = new DemoEngine(b.now);
     fast.start("extended-outage", "school-a1");
     slow.start("extended-outage", "school-a1");
+    fast.resume();
+    slow.resume();
     for (let i = 0; i < 30; i++) {
       a.advance(1000);
       fast.status(); // polled every second
@@ -41,6 +44,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const e = new DemoEngine(c.now);
     const before = e.getObject("school-a1").resources.find((r) => r.resource_id === "battery-dc")!.level;
     e.start("extended-outage", "school-a1");
+    e.resume();
     c.advance(60_000); // 60 simulated minutes (outage from minute 10)
     const school = e.getObject("school-a1");
     const grid = school.resources.find((r) => r.resource_id === "grid-ac")!;
@@ -62,6 +66,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const e = new DemoEngine(c.now);
     const schoolBefore = e.getObject("school-a1");
     e.start("extended-outage", "hospital-b2");
+    e.resume();
     c.advance(30_000);
     expect(e.getObject("hospital-b2").alerts.some((a) => a.code === "grid.outage")).toBe(true);
     const school = e.getObject("school-a1");
@@ -83,27 +88,46 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     expect(school.timeseries.every((ch) => ch.resource_id === ch.quantity)).toBe(true);
   });
 
-  it("pause stops time; step works only while running (as in B2); speed changes rate", () => {
+  it("mirrors the B4 loop: start loads, resume/pause drive time, step while loaded, speed in sim min/s", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
     e.start("normal-day", "school-a1");
     c.advance(5000);
-    e.stop();
+    expect(e.status()).toMatchObject({ running: true, auto_running: false, sim_time: 0 });
+    e.resume();
+    c.advance(5000);
+    expect(e.status()).toMatchObject({ running: true, auto_running: true, sim_time: 5 });
+    e.pause();
     c.advance(60_000);
-    expect(e.status()).toMatchObject({ running: false, sim_time: 5 });
-    expect(e.step()).toEqual({ sim_time: 5, running: false });
-    e.start("normal-day", "school-a1", 600);
+    expect(e.status()).toMatchObject({ running: true, auto_running: false, sim_time: 5 });
     expect(e.step()).toEqual({ sim_time: 6, running: true });
+    e.setSpeed(10);
+    e.resume();
     c.advance(1000);
     expect(e.status().sim_time).toBe(16);
+    e.stop();
+    expect(e.status()).toMatchObject({ running: false, auto_running: false });
+    expect(e.step()).toEqual({ sim_time: 16, running: false });
     expect(() => e.setSpeed(0)).toThrow(RangeError);
     expect(() => e.start("normal-day", "school-a1", 0)).toThrow(RangeError);
   });
+
+  it("runtime state lists served consumers of the active run only", () => {
+    const e = new DemoEngine(clock().now);
+    expect(() => e.runtimeState()).toThrow(NoActiveSimulationError);
+    e.start("normal-day", "school-a1");
+    const rt = e.runtimeState();
+    expect(rt).toMatchObject({ object_id: "school-a1", scenario_id: "normal-day", sim_time_minutes: 0 });
+    expect(rt.consumers.length).toBeGreaterThan(0);
+    expect(rt.consumers.every((c) => typeof c.served === "boolean")).toBe(true);
+  });
+
 
   it("auto-stops at the scenario duration", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
     e.start("voltage-sag", "school-a1"); // 60 min
+    e.resume();
     c.advance(120_000);
     expect(e.status()).toMatchObject({ running: false, sim_time: 60 });
     expect(e.listEvents()[0].code).toBe("simulation.finished");
@@ -113,6 +137,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
     e.start("voltage-sag", "school-a1"); // sag at minute 5 for 2 minutes
+    e.resume();
     c.advance(6000);
     const v = () => e.getObject("school-a1").timeseries.find((ch) => ch.quantity === "voltage_v")!.data.at(-1)!.value;
     expect(v()).toBe(198);
@@ -146,7 +171,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     e.start("normal-day", "school-a1");
     c.advance(3000);
     const before = { status: e.status(), obj: e.getObject("school-a1") };
-    const plan = e.savePlan([{ consumer_id: "cafeteria", action: "shed" }]);
+    const plan = e.savePlan([action("cafeteria")]);
     expect(e.status()).toEqual(before.status);
     expect(e.getObject("school-a1").resources).toEqual(before.obj.resources);
     expect(e.listEvents()[0]).toMatchObject({ code: "plan.saved", decision: plan.plan_id });
@@ -156,6 +181,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
     e.start("extended-outage", "school-a1");
+    e.resume();
     c.advance(30_000);
     e.reset();
     expect(e.status()).toMatchObject({ running: false, sim_time: 0, scenario_id: null });

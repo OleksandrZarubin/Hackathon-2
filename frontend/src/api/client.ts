@@ -11,9 +11,10 @@
  * Every adapter implements `ApiAdapter`, so switching sources never changes
  * component code. Tests can inject an adapter with `setApiAdapter()`.
  */
-import type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
+import type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, EventsQuery, PlanQuery, TimeseriesQuery } from "./adapter";
 import { createHttpAdapter } from "./adapters/httpAdapter";
-import type { CommunityStatus, StartSimulationRequest } from "../types/api";
+import { getDemoToken } from "./demoToken";
+import type { CommunityStatus, DynamicPlanAction, StartSimulationRequest, VirtualExecutionRequest } from "../types/api";
 
 export const API_MODE_STORAGE_KEY = "seac-api-mode";
 
@@ -47,7 +48,7 @@ async function createAdapter(mode: ApiMode): Promise<ApiAdapter> {
     const { createMockAdapter } = await import("./adapters/mockAdapter");
     return createMockAdapter({ latencyMs: 150 });
   }
-  return createHttpAdapter({ baseUrl: API_BASE });
+  return createHttpAdapter({ baseUrl: API_BASE, getDemoToken });
 }
 
 function adapter(): Promise<ApiAdapter> {
@@ -120,9 +121,19 @@ export const api = {
   // Mutations are never shared.
   startSimulation: async (request: StartSimulationRequest) => (await adapter()).startSimulation(request),
   stopSimulation: async () => (await adapter()).stopSimulation(),
+  pauseSimulation: async () => (await adapter()).pauseSimulation(),
+  resumeSimulation: async () => (await adapter()).resumeSimulation(),
+  setSimulationSpeed: async (speedFactor: number) => (await adapter()).setSimulationSpeed(speedFactor),
   stepSimulation: async () => (await adapter()).stepSimulation(),
   resetSimulation: async () => (await adapter()).resetSimulation(),
-  savePlan: async (actions: PlanAction[]) => (await adapter()).savePlan(actions),
+
+  getRuntimeState: () => read("runtime-state", (a) => a.getRuntimeState()),
+  getForecast: (horizonMinutes?: number) => read(`forecast:${horizonMinutes ?? ""}`, (a) => a.getForecast(horizonMinutes)),
+  // Slow, on-demand computations: shared while in flight, never polled.
+  getOptimizationPlan: (query: PlanQuery) => read(`plan:${JSON.stringify(query)}`, (a) => a.getOptimizationPlan(query)),
+  compareStrategies: (query: PlanQuery) => read(`compare:${JSON.stringify(query)}`, (a) => a.compareStrategies(query)),
+  virtualExecute: async (request: VirtualExecutionRequest) => (await adapter()).virtualExecute(request),
+  savePlan: async (actions: DynamicPlanAction[]) => (await adapter()).savePlan(actions),
 } satisfies Omit<ApiAdapter, "mode" | "capabilities" | "demo">;
 
 /** Derived aggregate for the Resident Dashboard. */
@@ -136,5 +147,6 @@ export async function getCommunityStatus(): Promise<CommunityStatus> {
   };
 }
 
-export type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, DemoIncident, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
+export type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, DemoIncident, EventsQuery, PlanQuery, TimeseriesQuery } from "./adapter";
+export { getDemoToken, setDemoToken } from "./demoToken";
 export { ApiError, errorMessageKey, isApiError } from "./errors";

@@ -1,7 +1,8 @@
 /**
  * Object Analytics — one object in depth: resources, telemetry charts,
- * consumers, equipment, maintenance, alerts, forecast & optimization panels
- * (pending backend B3/B4) and the ML anomaly score slot.
+ * consumers (runtime state of the active run), equipment, maintenance,
+ * alerts, forecast & optimization (backend B3/B4, see OptimizerSection) and
+ * the ML anomaly score slot.
  *
  * Telemetry: GET /objects/{id}/timeseries (B2: real history of the active
  * run; empty for other objects), falling back to detail.timeseries.
@@ -17,7 +18,6 @@ import ConsumersTable from "../../components/ConsumersTable";
 import DataFreshness from "../../components/DataFreshness";
 import ObjectSelector from "../../components/ObjectSelector";
 import LiveStateNote from "../../components/LiveStateNote";
-import { LimitingResourceCard, OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, StrategyComparisonPanel } from "../../components/OptimizerPanels";
 import PlaceholderPanel from "../../components/PlaceholderPanel";
 import QueryState from "../../components/QueryState";
 import ResourceCard from "../../components/ResourceCard";
@@ -25,20 +25,21 @@ import StatusBadge from "../../components/StatusBadge";
 import TelemetryChart from "../../components/TelemetryChart";
 import { EmptyState } from "../../components/states";
 import { formatDateTime, formatNumber } from "../../domain/format";
-import type { OptimizerView } from "../../domain/optimizer";
 import { buildChartSections, CHART_GROUPS, timeBaseOf, withRequiredSections, type ChartGroup } from "../../domain/quantities";
 import { severityRank } from "../../domain/status";
 import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { rememberObject, SELECTED_OBJECT_KEY } from "../../hooks/useSelectedObject";
 import { useLocalized } from "../../i18n/localized";
-import type { ObjectDetail, TimeSeriesChannel } from "../../types/api";
+import type { ConsumerState, ObjectDetail, RuntimeStateResponse, TimeSeriesChannel } from "../../types/api";
+import OptimizerSection from "./OptimizerSection";
 
 /** Sections that are always shown (as "unavailable" when the object has no such data). */
 const REQUIRED_SECTIONS: ChartGroup[] = CHART_GROUPS.filter((g) => g !== "connectivity");
 /** Backend max is 1000 samples; 480 covers the 8 h extended-outage scenario at 1-minute steps. */
 const TIMESERIES_LIMIT = 480;
-/** No B3/B4 contract yet: every optimizer panel shows its pending state. Map FRONTEND_API_HANDOFF.md data here. */
-const OPTIMIZER: OptimizerView = {};
+/** Runtime consumers (contract) in the shape of the consumers table; demands are not part of runtime state. */
+const runtimeConsumers = (rt: RuntimeStateResponse): ConsumerState[] =>
+  rt.consumers.map((c) => ({ id: c.consumer_id, name: c.name, priority: c.priority, sheddable: c.sheddable, demands: [], powered: c.served }));
 
 function fallbackObjectId(): string | null {
   try {
@@ -59,6 +60,9 @@ export default function AnalyticsPage() {
 
   const detail = useApiQuery(() => api.getObject(objectId ?? ""), [objectId], { pollMs: POLL.live, enabled: !!objectId });
   const series = useApiQuery(() => api.getTimeseries(objectId ?? "", { limit: TIMESERIES_LIMIT }), [objectId], { pollMs: POLL.live, enabled: !!objectId });
+  const sim = useApiQuery(() => api.simulationStatus(), [], { pollMs: POLL.live });
+  const active = !!objectId && !!sim.data?.scenario_id && sim.data.object_id === objectId;
+  const runtime = useApiQuery(() => api.getRuntimeState(), [objectId, active], { pollMs: POLL.live, enabled: active });
 
   const onSelect = (id: string) => {
     if (!id) return;
@@ -88,6 +92,8 @@ export default function AnalyticsPage() {
               channels={series.data && series.data.length > 0 ? series.data : detail.data.timeseries}
               seriesLoading={series.loading}
               seriesError={series.error}
+              active={active}
+              runtime={active && runtime.data?.object_id === objectId ? runtime.data : null}
             />
           )}
           <DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale || series.isStale} pollMs={detail.pollMs} />
@@ -102,9 +108,11 @@ interface AnalyticsProps {
   channels: TimeSeriesChannel[];
   seriesLoading: boolean;
   seriesError: unknown;
+  active: boolean;
+  runtime: RuntimeStateResponse | null;
 }
 
-function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: AnalyticsProps) {
+function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active, runtime }: AnalyticsProps) {
   const { t } = useTranslation();
   const { lang, loc } = useLocalized();
 
@@ -112,6 +120,7 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
   const shown = useMemo(() => withRequiredSections(buildChartSections(channels), REQUIRED_SECTIONS), [channels]);
   const timeBase = timeBaseOf(channels);
 
+  const consumers = detail.consumers ?? (runtime ? runtimeConsumers(runtime) : undefined);
   const alerts = [...detail.alerts].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 
   return (
@@ -163,9 +172,9 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
 
       <section className="section" aria-labelledby="an-consumers">
         <h3 id="an-consumers">{t("consumers.title")}</h3>
-        {detail.consumers ? (
-          detail.consumers.length ? (
-            <ConsumersTable consumers={detail.consumers} resources={detail.resources} />
+        {consumers ? (
+          consumers.length ? (
+            <ConsumersTable consumers={consumers} resources={detail.resources} />
           ) : (
             <p className="muted">{t("consumers.none")}</p>
           )
@@ -185,6 +194,15 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
                     {loc(e.name)} <span className="muted small">({t(`equipmentType.${e.type}`)})</span>
                   </span>
                   <StatusBadge status={e.status} />
+                </li>
+              ))}
+            </ul>
+          ) : runtime ? (
+            <ul className="plain-list" aria-label={t("equipment.services")}>
+              {Object.entries(runtime.services).map(([id, on]) => (
+                <li key={id} className="row-between">
+                  <code className="small">{id}</code>
+                  <StatusBadge status={on ? "ok" : "offline"} />
                 </li>
               ))}
             </ul>
@@ -229,16 +247,7 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
         )}
       </section>
 
-      <section className="section" aria-labelledby="an-optimizer">
-        <h3 id="an-optimizer">{t("optimizer.title")}</h3>
-        <div className="card-grid card-grid--wide">
-          <LimitingResourceCard items={OPTIMIZER.autonomy} />
-          <ResourceAutonomyPanel items={OPTIMIZER.autonomy} />
-          <OptimizationPlanPanel plan={OPTIMIZER.plan} recommendations={OPTIMIZER.recommendations} consumers={detail.consumers} />
-          <StrategyComparisonPanel strategies={OPTIMIZER.strategies} />
-          <PlanConfirmation plan={OPTIMIZER.plan} consumers={detail.consumers} />
-        </div>
-      </section>
+      <OptimizerSection key={detail.id} objectId={detail.id} active={active} runtime={runtime} />
 
       <div className="card-grid card-grid--wide">
         {typeof detail.anomaly_score === "number" ? (

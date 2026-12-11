@@ -8,8 +8,9 @@
 |---|---|---|
 | F1 | App structure, routing, i18n, API client, mock adapter | ✅ Done (2026-12-11) |
 | F2/F3 | Shared components, Resident + Dispatcher, Object Analytics, polling, dynamic mock, i18n audit, Demo/Journal | ✅ Done (2026-12-12, commit `430266a`) |
-| F6a | **Live API integration with backend B2**, optimizer-ready panels | ✅ Done (2026-12-12) — this session |
-| F4 | Real plan/forecast data (needs B3/B4 contract), alert acknowledgement, journal pagination | ⏳ Next (see `FRONTEND_NEXT.md`) |
+| F6a | Live API integration with backend B2, optimizer-ready panels | ✅ Done (2026-12-12, `ffb8b3e`) |
+| F6b | **Backend B3/B4 contract sync**: forecast, optimization plan, strategy comparison, virtual execution, runtime state, auto-advance loop, operator token | ✅ Done (2026-12-12) — this session |
+| F4 | Alert acknowledgement, journal pagination, agreed backend changes (below) once they land | ⏳ Next (see `FRONTEND_NEXT.md`) |
 | F5 | Designer mockups (designer is working on the Resident page and the Demo panel) | Waiting for `design/` |
 | F7 | Testing, responsiveness, fixes, polish | — |
 
@@ -24,7 +25,47 @@ The external audit said `SEAC_FRONTEND_V2.zip` had the same `frontend/` as the p
   1. `contracts/openapi.json`: byte-identical to `origin/feature/backend` (B2) apart from line endings. Committed separately as a contract sync.
   2. An untracked file named `ync backend B2 API contracts"`. It contains `less` help output, probably from a mistyped `git commit -m` in a terminal. Left untouched and not committed; safe to delete by hand.
 
-## F6a: backend B2 integration (this session)
+## Agreed backend decisions (2026-12-12) — not yet implemented
+
+Agreed with Developer 1 after the B2 review. The frontend **keeps compatibility with the current
+backend** and does **not** emulate these on its side. When the updated contract arrives: sync
+`types/api.ts`, the adapters/client and the affected components.
+
+| # | Decision | Frontend impact when it lands |
+|---|---|---|
+| 1 | `TimeSeriesPoint.ts` becomes **Unix seconds of virtual (simulated) time**, plus a new `simulation_minute` field | `timeBaseOf()` already classifies large values as `"epoch"`, so charts keep working. Then: add `simulation_minute` to the type, prefer it for the sim-time axis, drop the heuristic. |
+| 2 | Events **auto-close**: `resolved_at` is set when the alarm cause clears | Event Journal "Active/Resolved" and Resident "Recent events" already read `resolved_at`; nothing to emulate. |
+| 3 | `ObjectDetail.alerts` contains the object's **real active alerts** | Resident/Analytics alert lists already render `detail.alerts`; the Dispatcher "unclassified: N" remainder should then drop to 0. |
+| 4 | `reset` creates a **new `simulation_run_id`** and resets the current run's state; the journal of previous runs is kept | Add `simulation_run_id` to the types when it appears; consider filtering the journal by run. No local emulation. |
+
+## F6b: backend B3/B4 contract sync (this session)
+
+Source: `origin/feature/backend` @ `2cddd55` and `docs/FRONTEND_API_HANDOFF.md`. `contracts/openapi.json`
+synced byte-identical to that commit (+329/−21).
+
+| Contract (B3/B4) | Frontend |
+|---|---|
+| `SimulationStatus.auto_running`; `POST /simulation/pause`, `/resume`, `/speed` | Demo panel: **Start** = `start` + `resume`; **Pause / Play / Stop / Reset**; speed changeable mid-run (`POST /speed`). Step × N only while paused. `LiveStateNote` says "paused" when `!auto_running`. |
+| `GET /simulation/scenarios` (with `step_seconds`) | Used directly; the built-in scenario list (`api/scenarioCatalog.ts`) is **deleted**. `prolonged-outage` appears automatically. |
+| `GET /simulation/runtime-state` | Analytics: consumers table (served / not) and "Equipment powered in the active run" for the active object. Resident: elevator tile from `services` (`elevator-1`). |
+| `GET /simulation/forecast` | Analytics: **Limiting resource** + **Resource autonomy** per subsystem (hours / "Beyond N h" / "Not applicable"; water reserve marked as early warning), refreshed every 15 s, only while this object is the active run. |
+| `GET /simulation/optimization/plan` | **On click only** ("Compute plan", target 24/48/72 h), loading state (observed 16 s). Status badge incl. honest **partial_solution** warning; recommended sheds; all actions (shed **and** restore) with translated `reason_code`, priority, saving, safety constraints; resulting autonomy; search info. |
+| `POST /simulation/plan/virtual-execute` | "Preview effect" on the plan: applies the shed set to a copy, shows resulting autonomy and unserved critical energy. Nothing live changes. |
+| `GET /simulation/compare` | **On click only** ("Compare strategies", observed 21 s), never polled: A/B/C table + baseline vs SEAC (unserved critical energy). |
+| `plan/save` takes `DynamicPlanAction[]` | Plan Confirmation sends the plan's contract actions (critical sheds filtered out, S-2). Journal only (S-4). |
+| `X-Demo-Token` (only if the server sets `SEAC_DEMO_TOKEN`) | "Operator token" on the Demo panel, kept in `sessionStorage` for the tab, sent only on POSTs. Never in the bundle or env. 401 → localized "token missing or invalid". |
+| `autonomy_hours` real while running | Shown as-is (Resident showed 41.5 h live). Null reason text updated: "not the active simulation, or no deficit within 48 h". |
+| 409 when no active run | New `ApiError` kind `conflict`; the optimizer section shows "available while this object is the active run" instead of calling. |
+
+Other changes:
+- `ApiCapabilities` is now just `{ optimizer }` (HTTP true, mock false). The mock **does not fabricate** forecasts/plans: those calls reject with `unsupported`, and the panels say "not available with demo data".
+- Mock engine mirrors the B4 loop: `start` loads without advancing, `resume`/`pause` drive time, `speed_factor` in simulated minutes per real second (contract wording), `runtimeState()`.
+- Slow endpoints use a 120 s timeout (default 10 s).
+- `domain/optimizer.ts` now works on contract types (`autonomyView`, `safePlan`, `shedIds`, `baselineVsSeac`); the old UI view models are gone.
+- Contract-shaped test fixtures: `src/test/b4Fixtures.ts`. `App.test.tsx` fake backend extended to B3/B4.
+- New i18n (EN + UK): `optimizer.*`, `forecast.*`, `reasonCode.optimizer.*`, `safetyConstraint.*`, `errors.unauthorized|conflict|unsupported`, Demo play/stop/token/speed keys.
+
+## F6a: backend B2 integration (previous session)
 
 ### Contract changes adopted
 | Change (B2) | Frontend |
@@ -54,14 +95,8 @@ The external audit said `SEAC_FRONTEND_V2.zip` had the same `frontend/` as the p
 - B2 timestamps are **simulated minutes**, so the axis shows simulated time and the page says so.
 - Series colours follow palette order within each chart. A browser check found two neighbouring warm hues in one chart with the old global slots; that is fixed.
 
-### Forecast and optimization: ready for B3/B4, no API invented
-`components/OptimizerPanels.tsx` and `domain/optimizer.ts` (UI view models, not API types):
-
-- **Panels:** Resource Autonomy, Limiting Resource, Optimization Plan with Recommended Actions, Strategy Comparison with Baseline vs SEAC, and Plan Confirmation.
-- **Until the contract exists:** each panel shows "Waits for … (B3)/(B4)".
-- **Safety S-2, defence in depth:** `safePlan()` hides any "shed" action on a critical or non-sheddable consumer and says it did.
-- **Plan Confirmation:** uses the existing `POST /simulation/plan/save` (journal only, S-4). It stays disabled while there is no plan.
-- **When FRONTEND_API_HANDOFF.md arrives:** map the response into `OptimizerView` (`AnalyticsPage.tsx`, the `OPTIMIZER` constant). The panels stay unchanged.
+### Forecast and optimization
+Superseded by F6b above.
 
 ### Other fixes
 - Resources: B2 sends no `kind`, so heating (`heat-system`, kW) was inferred as electricity. It is now inferred from the id, still marked `*`.
@@ -80,54 +115,43 @@ The external audit said `SEAC_FRONTEND_V2.zip` had the same `frontend/` as the p
 The designer owns the Resident page and the Demo panel, so no competing final design was made. The layout stays functional, built from reusable components and `styles/tokens.css` variables.
 
 Data each screen needs, to agree with the designer:
-- **Resident:** object name and status, live/snapshot note, energy reserve % plus kWh, autonomy (or "unavailable: B3"), water, heating, connectivity and elevator tiles (each can be N/A or "no data"), indoor temperature (reading, no status), important alerts, recent events, last update.
-- **Demo:** object, scenario, speed (sent at start), Start, Pause, Reset, Step × N with progress and cancel, status (state, object, scenario, simulated time, speed, wall time), and a link to analytics. Mock-only demo controls card.
-- **Dispatcher, Analytics, Events:** as implemented. Analytics needs a layout for 9 charts and 5 optimizer panels.
+- **Resident:** object name and status, live/snapshot note, energy reserve % plus kWh, autonomy (or "unavailable" with reason), water, heating, connectivity and elevator tiles (each can be N/A or "no data"), indoor temperature (reading, no status), important alerts, recent events, last update.
+- **Demo:** object, scenario, speed (changeable mid-run), Start, Play/Pause, Stop, Reset, manual Step × N (paused only) with progress and cancel, operator token, status (state, object, scenario, simulated time, speed, wall time), and a link to analytics. Mock-only demo controls card.
+- **Dispatcher, Analytics, Events:** as implemented. Analytics needs a layout for 9 charts and the forecast/optimization section (target selector, limiting resource, autonomy table, plan with preview, strategy comparison, confirmation).
 
 ## Checks (end of session)
 
 | Check | Result |
 |---|---|
-| `npm ci` | ✅ 0 vulnerabilities |
 | `npm run typecheck` | ✅ |
 | `npm run lint` (oxlint) | ✅ 0 warnings |
-| `npm test` | ✅ **102 / 102** (was 89), stable over consecutive runs; any `console.error` fails a test |
-| `npm run build` | ✅ main 350 kB (113 kB gzip); Analytics chunk 443 kB (125 kB gzip, Recharts, lazy) |
-| Backend B2 tests (scratch checkout of `origin/feature/backend`) | ✅ 73 passed |
-| **Real backend** (uvicorn :8000 + Vite proxy, `?api=http`, no `VITE_USE_MOCK`) | ✅ See below |
+| `npm test` | ✅ **109 / 109** (was 102) |
+| `npm ci` | ✅ 0 vulnerabilities |
+| `npm run build` | ✅ main 357 kB (115 kB gzip); Analytics chunk 449 kB (126 kB gzip, lazy) |
+| **Real backend B3/B4** (scratch worktree of `origin/feature/backend` @ `2cddd55`, uvicorn :8000 + Vite proxy, `?api=http`) | ✅ See below |
 
-Real-backend browser run (Chrome):
-- **Demo:** chose School A1 + Extended Outage → Start (`object_id` + `scenario_id` + `speed_factor`) → Step × 60 twice → status "Running · 02:00".
-- **Analytics:** live note; resource cards with real levels; all 9 real charts from the API on a simulated-time axis; the grid → battery handover at outage start and the falling SoC are visible; optimizer panels pending; autonomy "Unavailable", with no errors on `autonomy_hours=null`.
-- **Resident:** 37% reserve (37.3 of 100 kWh), indoor 20 °C from telemetry, recent events from the journal.
-- **Dispatcher:** live chip; autonomy shown as Unavailable.
-- **Events:** real journal entries.
-- **Language:** switched UK → EN.
-- **Mock mode:** re-checked.
-- **Console:** no errors.
-
-**Not checked:** objects other than `school-a1`, because the backend only has `configs/objects/demo_school_a1.json`; full-length scenario runs; and a public-mode run against the real backend.
+Real-backend run:
+- curl: `/scenarios` (4 incl. `prolonged-outage`), start + 90 steps, `runtime-state`, `forecast` (1.3 s), `optimization/plan` (extended outage: `no_action_needed`; prolonged outage: `feasible`, sheds classrooms + admin IT, 17 s), `compare` (A 41.7 h / 80 kWh unserved critical → B and C beyond 72 h, 0 kWh; 21 s), virtual-execute with `life-safety` → **422** (critical never shed).
+- Chrome, Analytics: Limiting resource "Fuel", per-subsystem autonomy, Compute plan → feasible plan + recommendations, Preview effect, Compare strategies table, Confirm plan → "saved to the journal". Runtime consumers and equipment list shown.
+- Chrome, Demo: Play / Pause / speed; Resident: live autonomy 41.5 h and elevator from runtime state.
+- Console: no errors (two exceptions seen only during a hot-reload mid-edit; gone after reload).
+- Afterwards the processes were stopped and the worktree removed.
 
 ## Works only on mock today
 
 | Feature | Why |
 |---|---|
-| Consumers, equipment (elevator), maintenance, resource `kind` | Not in the contract (PROPOSED fields); the UI shows unavailable or inferred (`*`) |
-| Scenario list from the API, runtime speed, autoplay | No endpoint / no loop in B2; capabilities are false for HTTP |
+| Consumer demands, maintenance, resource `kind`, anomaly score | Not in the contract (PROPOSED fields); the UI shows unavailable or inferred (`*`). Served/unserved and equipment power come from `runtime-state` for the active run. |
 | Demo incidents and level edits | Mock-only tooling, by design |
 | Objects other than School A1 | Only one object config exists on the backend |
 
+Backend-only (never mocked, by design): forecast, optimization plan, strategy comparison, virtual execution.
+
 ## For Developer 1 (backend)
-1. **Timestamp mismatch:** `TimeSeriesPoint.ts` is documented as epoch seconds, but B2 live telemetry sends simulated minutes. The UI handles both. Please either fix the contract wording or send epoch seconds.
-2. Events never get `resolved_at`. `*.started` / `*.ended` are separate entries, so outages stay "Active" in the journal. Consider setting `resolved_at` on the started entry when the matching `.ended` fires.
-3. Live `ObjectDetail.alerts` is always `[]`, while `ObjectSummary.alerts` counts unserved consumers. Please send the classified alerts.
-4. `reset` does not clear the event journal. Is that intended?
-5. Still wanted:
-   - `kind` and `reserve_level` on `ResourceState`;
-   - `consumers` (with `powered`), `equipment` (with status), `maintenance`;
-   - `GET /scenarios`;
-   - response schemas for start/stop/step/reset in openapi.json.
-6. B3/B4: please list the response shapes in FRONTEND_API_HANDOFF.md. The panels need, per resource, hours to reserve; the limiting resource; plan actions `{consumer_id, action, priority_rank}`; recommendations as LocalizedText; strategies with a baseline flag, autonomy and the share of critical demand served.
+1. **`speed_factor` semantics mismatch.** The contract (and handoff) say "simulated minutes per real second", but `_auto_loop` sleeps `step_seconds / speed_factor` per step, i.e. one simulated **minute** every 60/speed real seconds (×10 → 1 min per 6 s; measured 1 sim min per ~5 s). Please fix either the loop or the contract wording. Until then the Demo panel shows a neutral "×N" (default ×60 = 1 sim min/s on the real backend).
+2. The four agreed changes above (virtual-epoch `ts` + `simulation_minute`, auto-resolved events, real `ObjectDetail.alerts`, `simulation_run_id` on reset): please put them into `contracts/openapi.json` when ready; the frontend will sync.
+3. `estimated_resource_effect` is free English text; the UI does not show it (not localized). A structured code + params would let us translate it.
+4. Still wanted: `kind` and `reserve_level` on `ResourceState`; consumer demands; maintenance; response schemas for start/stop/step/reset/pause/resume/speed in openapi.json.
 
 ## Design materials missing
 `design/` still doesn't exist. Needed: mockups (Resident and Demo in progress with the designer), tokens, icons, and the typography spec.

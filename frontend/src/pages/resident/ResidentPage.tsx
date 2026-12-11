@@ -38,6 +38,11 @@ export default function ResidentPage() {
   const detail = useApiQuery(() => api.getObject(selectedId ?? ""), [selectedId], { pollMs: POLL.live, enabled: !!selectedId });
   const telemetry = useApiQuery(() => api.getTimeseries(selectedId ?? "", { resource: "indoor_temperature_c", limit: 1 }), [selectedId], { pollMs: POLL.live, enabled: !!selectedId });
   const events = useApiQuery(() => api.listEvents({ object_id: selectedId ?? "", limit: 50 }), [selectedId], { pollMs: POLL.events, enabled: !!selectedId });
+  // Runtime state (consumers/equipment powered) exists only for the active run's object.
+  const sim = useApiQuery(() => api.simulationStatus(), [], { pollMs: POLL.live });
+  const active = !!selectedId && !!sim.data?.scenario_id && sim.data.object_id === selectedId;
+  const runtime = useApiQuery(() => api.getRuntimeState(), [selectedId, active], { pollMs: POLL.live, enabled: active });
+  const services = active && runtime.data?.object_id === selectedId ? runtime.data.services : null;
 
   return (
     <section className="page page--resident">
@@ -51,7 +56,7 @@ export default function ResidentPage() {
       ) : (
         <QueryState loading={detail.loading || list.loading} error={detail.error ?? list.error} hasData={detail.data !== null} onRetry={detail.refresh}>
           {selectedId && <LiveStateNote objectId={selectedId} />}
-          {detail.data && <ResidentBoard detail={detail.data} channels={telemetry.data ?? []} events={events.data} lang={lang} loc={loc} />}
+          {detail.data && <ResidentBoard detail={detail.data} channels={telemetry.data ?? []} events={events.data} services={services} lang={lang} loc={loc} />}
           <DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale} pollMs={detail.pollMs} />
         </QueryState>
       )}
@@ -64,11 +69,13 @@ interface BoardProps {
   channels: TimeSeriesChannel[];
   /** null while loading / unavailable. */
   events: EventJournalEntry[] | null;
+  /** Runtime equipment state of the active run, if this object is it. */
+  services: Record<string, boolean> | null;
   lang: ReturnType<typeof useLocalized>["lang"];
   loc: ReturnType<typeof useLocalized>["loc"];
 }
 
-function ResidentBoard({ detail, channels, events, lang, loc }: BoardProps) {
+function ResidentBoard({ detail, channels, events, services, lang, loc }: BoardProps) {
   const { t } = useTranslation();
   const reserve = energyReserve(detail);
   const temp = indoorTemperature(detail, [...channels, ...detail.timeseries]);
@@ -105,7 +112,7 @@ function ResidentBoard({ detail, channels, events, lang, loc }: BoardProps) {
 
       <div className="card-grid">
         {SERVICES.map((id) => {
-          const view = serviceView(detail, id);
+          const view = serviceView(detail, id, services);
           if (id === "elevator" && view.status === "not_applicable") return null; // object has no elevator
           const first = view.resources[0];
           const ratio = first ? fillRatio(first) : null;

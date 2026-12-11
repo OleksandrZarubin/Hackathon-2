@@ -1,10 +1,13 @@
 /**
  * Mock adapter — contract-shaped API backed by the scripted DemoEngine.
  * All data is DEMO data (the UI shows a banner in mock mode).
+ * Forecast / optimization / comparison / virtual execution are NOT mocked:
+ * they reject with ApiError "unsupported" (capabilities.optimizer = false),
+ * so the UI never shows a fabricated forecast.
  */
 import type { ApiAdapter } from "../adapter";
 import { ApiError } from "../errors";
-import { DemoEngine, UnknownEntityError } from "../../mocks/demoEngine";
+import { DemoEngine, NoActiveSimulationError, UnknownEntityError } from "../../mocks/demoEngine";
 import { mockScenarios } from "../../mocks";
 import type { ScenarioInfo } from "../../types/api";
 
@@ -25,17 +28,22 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
       return structuredClone(fn());
     } catch (e) {
       if (e instanceof UnknownEntityError) throw new ApiError("not_found", path, notFoundStatus);
+      if (e instanceof NoActiveSimulationError) throw new ApiError("conflict", path, 409);
       if (e instanceof RangeError) throw new ApiError("http", path, 422, e.message);
       throw e;
     }
   };
 
   const scenarios = (): ScenarioInfo[] =>
-    mockScenarios.map(({ id, name, description, duration_minutes }) => ({ id, name, description, duration_minutes }));
+    mockScenarios.map(({ id, name, description, duration_minutes }) => ({ id, name, description, duration_minutes, step_seconds: 60 }));
+  const unsupported = (path: string) => async (): Promise<never> => {
+    if (latencyMs > 0) await new Promise((r) => setTimeout(r, latencyMs));
+    throw new ApiError("unsupported", path);
+  };
 
   return {
     mode: "mock",
-    capabilities: { scenarioCatalog: true, runtimeSpeed: true, autoAdvance: true },
+    capabilities: { optimizer: false },
 
     health: () => respond("/health", () => ({ status: "ok", version: "mock", ts: new Date(now()).toISOString() })),
 
@@ -63,7 +71,7 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
           .slice(offset, offset + limit);
       }),
 
-    listScenarios: () => respond("/api/v1/scenarios", scenarios),
+    listScenarios: () => respond("/api/v1/simulation/scenarios", scenarios),
     simulationStatus: () => respond("/api/v1/simulation/status", () => engine.status()),
     startSimulation: ({ object_id, scenario_id, speed_factor }) =>
       respond("/api/v1/simulation/start", () => {
@@ -71,12 +79,19 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
         return { started: true, object_id, scenario_id };
       }),
     stopSimulation: () => respond("/api/v1/simulation/stop", () => (engine.stop(), { stopped: true })),
+    pauseSimulation: () => respond("/api/v1/simulation/pause", () => (engine.pause(), { paused: true })),
+    resumeSimulation: () => respond("/api/v1/simulation/resume", () => (engine.resume(), { resumed: true, auto_running: true })),
+    setSimulationSpeed: (f) => respond("/api/v1/simulation/speed", () => (engine.setSpeed(f), { speed_factor: f })),
     stepSimulation: () => respond("/api/v1/simulation/step", () => engine.step()),
     resetSimulation: () => respond("/api/v1/simulation/reset", () => (engine.reset(), { reset: true })),
     savePlan: (actions) => respond("/api/v1/simulation/plan/save", () => engine.savePlan(actions)),
+    getRuntimeState: () => respond("/api/v1/simulation/runtime-state", () => engine.runtimeState()),
+    getForecast: unsupported("/api/v1/simulation/forecast"),
+    getOptimizationPlan: unsupported("/api/v1/simulation/optimization/plan"),
+    compareStrategies: unsupported("/api/v1/simulation/compare"),
+    virtualExecute: unsupported("/api/v1/simulation/plan/virtual-execute"),
 
     demo: {
-      setSpeed: (f) => respond("demo:speed", () => engine.setSpeed(f)),
       setIncident: (id, incident, active) => respond("demo:incident", () => engine.setIncident(id, incident, active)),
       getIncidents: (id) => respond("demo:incidents", () => engine.incidents(id)),
       setResourceLevel: (id, rid, level) => respond("demo:level", () => engine.setResourceLevel(id, rid, level)),

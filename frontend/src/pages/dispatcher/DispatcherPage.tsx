@@ -7,7 +7,7 @@
  * rest). An aggregated endpoint would reduce requests — see FRONTEND_NEXT.md.
  *
  * Backend B2: only the object of the active run has live state (marked in
- * the table); `autonomy_hours` is null until B3 (sorted last, shown as
+ * the table); `autonomy_hours` is null when no deficit is forecast or no run (sorted last, shown as
  * unavailable); live detail has no alert list, so the summary's alert count
  * is shown as "unclassified" when it exceeds the classified alerts.
  */

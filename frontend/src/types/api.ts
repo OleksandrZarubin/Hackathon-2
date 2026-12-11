@@ -35,7 +35,11 @@ export interface ObjectSummary {
   name: LocalizedText;
   category: string;
   status: HealthStatus;
-  /** null until the backend Autonomy Forecast Engine (B3) exists — never substitute a number. */
+  /**
+   * B3: real value while a simulation runs and faces a deficit within the
+   * 48 h live-view horizon; null otherwise (no active run, nothing critical,
+   * or no deficit within 48 h). Never substitute a number.
+   */
   autonomy_hours: Quantity | null;
   alerts: number;
 }
@@ -68,9 +72,9 @@ export interface ResourceState {
 
 export interface TimeSeriesPoint {
   /**
-   * Contract: Unix epoch seconds. Backend B2 live telemetry sends SIMULATED
-   * MINUTES since scenario start instead (reported to Developer 1);
-   * `domain/quantities.ts#timeBaseOf` tells the two apart.
+   * Contract (B3/B4): SIMULATED MINUTES from scenario start. Agreed future
+   * change: Unix seconds of virtual time plus a separate simulation_minute.
+   * `domain/quantities.ts#timeBaseOf` handles both, so either works.
    */
   ts: number;
   value: number;
@@ -90,7 +94,7 @@ export interface ObjectDetail {
   description: LocalizedText;
   category: string;
   status: HealthStatus;
-  /** null until the backend Autonomy Forecast Engine (B3) exists. */
+  /** Same semantics as ObjectSummary.autonomy_hours. */
   autonomy_hours: Quantity | null;
   resources: ResourceState[];
   timeseries: TimeSeriesChannel[];
@@ -179,20 +183,24 @@ export interface EventJournalEntry {
 // --- Demo Control Panel ---
 
 export interface SimulationStatus {
-  /** Object of the active run (one object at a time since B2). */
+  /** Object of the active run (one object at a time). */
   object_id: Slug | null;
   scenario_id: Slug | null;
+  /** Scenario loaded and not finished/stopped/reset. */
   running: boolean;
+  /** B4: the background auto-advance loop is stepping (POST /resume, /pause). */
+  auto_running: boolean;
   sim_time: number; // simulated minutes
   real_time: number; // wall-clock seconds
+  /** Simulated minutes per real second while auto_running. */
   speed_factor: number;
 }
 
-/** Body of POST /api/v1/simulation/start (B2). */
+/** Body of POST /api/v1/simulation/start. */
 export interface StartSimulationRequest {
   object_id: Slug;
   scenario_id: Slug;
-  /** Default 1.0. B2: informational — the backend has no autoplay loop. */
+  /** Default 1.0; used by the auto-advance loop once resumed. */
   speed_factor?: number;
 }
 
@@ -200,7 +208,128 @@ export interface SavedPlan {
   plan_id: string;
   scenario_id: Slug;
   created_at: string;
-  actions: Record<string, unknown>[];
+  actions: DynamicPlanAction[];
+}
+
+// --- Autonomy Forecast / Resource Optimization (B3/B4) -------------------
+// All of these act on the ACTIVE simulation (409 when none is active).
+
+export interface ResourceAutonomy {
+  /** false = the object has no such subsystem at all. */
+  applicable: boolean;
+  /** null if not applicable or horizon_exceeded. */
+  hours?: number | null;
+  /** The subsystem exists but nothing crossed its threshold within the horizon. */
+  horizon_exceeded: boolean;
+}
+
+export type LimitingFactor = "power" | "water_availability" | "thermal" | "fuel";
+
+export interface ForecastMetrics {
+  horizon_minutes: number;
+  steps_run: number;
+  power: ResourceAutonomy;
+  /** Early warning (reserve level), NOT counted toward overall. */
+  water_reserve: ResourceAutonomy;
+  water_availability: ResourceAutonomy;
+  thermal: ResourceAutonomy;
+  fuel: ResourceAutonomy;
+  /** Always applicable=false — no connectivity model yet. */
+  connectivity: ResourceAutonomy;
+  /** min(power, water_availability, thermal, fuel). */
+  overall: ResourceAutonomy;
+  limiting_factor?: LimitingFactor | null;
+  unserved_critical_kwh: number;
+  unserved_noncritical_kwh: number;
+  min_indoor_temp_c?: number | null;
+  final_battery_energy_kwh?: number | null;
+  final_water_volume_l?: number | null;
+  final_fuel_l?: number | null;
+  shed_consumer_count: number;
+  switch_count: number;
+  compute_seconds: number;
+}
+
+export interface AutonomyForecastResponse {
+  object_id: Slug;
+  scenario_id: Slug;
+  computed_at_sim_time: number;
+  metrics: ForecastMetrics;
+}
+
+export interface ConsumerStateInfo {
+  consumer_id: Slug;
+  name: LocalizedText;
+  priority: Priority;
+  sheddable: boolean;
+  served: boolean;
+  /** null | "insufficient_supply" | "plan_shed" */
+  unserved_reason?: string | null;
+}
+
+export interface RuntimeStateResponse {
+  object_id: Slug;
+  scenario_id: Slug;
+  sim_time_minutes: number;
+  consumers: ConsumerStateInfo[];
+  /** equipment_id → powered/running this step. */
+  services: Record<string, boolean>;
+}
+
+export interface DynamicPlanAction {
+  consumer_id: Slug;
+  action: "shed" | "restore";
+  /** Simulated minutes from scenario start. */
+  planned_sim_time: number;
+  priority: Priority;
+  /** Structured code, translated client-side (`reasonCode.*`). */
+  reason_code: string;
+  reason_params?: Record<string, string | number | boolean>;
+  estimated_power_saving_kw: number;
+  /** Free English text from the backend — not shown (not localized). */
+  estimated_resource_effect: string;
+  safety_constraints?: string[];
+}
+
+export type PlanStatus = "feasible" | "partial_solution" | "infeasible" | "no_action_needed";
+
+export interface OptimizationPlanResponse {
+  object_id: Slug;
+  scenario_id: Slug;
+  status: PlanStatus;
+  target_horizon_minutes: number;
+  search_method: "brute_force" | "beam_search";
+  candidates_evaluated: number;
+  compute_seconds: number;
+  actions: DynamicPlanAction[];
+  resulting_metrics: ForecastMetrics;
+}
+
+export interface StrategyOutcome {
+  /** A = no action (baseline), B = fixed priority order, C = SEAC optimizer. */
+  strategy: "A" | "B" | "C";
+  shed_consumer_ids: Slug[];
+  metrics: ForecastMetrics;
+}
+
+export interface StrategyComparisonResponse {
+  object_id: Slug;
+  scenario_id: Slug;
+  target_horizon_minutes: number;
+  forecast_horizon_minutes: number;
+  outcomes: StrategyOutcome[];
+}
+
+export interface VirtualExecutionRequest {
+  shed_consumer_ids: Slug[];
+  horizon_minutes?: number | null;
+}
+
+export interface VirtualExecutionResponse {
+  object_id: Slug;
+  scenario_id: Slug;
+  shed_consumer_ids: Slug[];
+  metrics: ForecastMetrics;
 }
 
 /**
@@ -220,21 +349,27 @@ export interface StepSimulationResponse {
   sim_time: number;
   running: boolean;
 }
+export interface PauseSimulationResponse {
+  paused: boolean;
+}
+export interface ResumeSimulationResponse {
+  resumed: boolean;
+  auto_running: boolean;
+}
+export interface SpeedSimulationResponse {
+  speed_factor: number;
+}
 export interface ResetSimulationResponse {
   reset: boolean;
 }
 
-/**
- * Scenario catalogue entry.
- * frontend-local: no `GET /api/v1/scenarios` endpoint in the contract yet
- * (proposal pending with Developer 1). The HTTP adapter falls back to a
- * built-in catalogue until it exists.
- */
+/** GET /api/v1/simulation/scenarios item (contract: ScenarioSummary). */
 export interface ScenarioInfo {
   id: Slug;
   name: LocalizedText;
   description: LocalizedText;
   duration_minutes: number;
+  step_seconds: number;
 }
 
 // --- Resident Dashboard (derived from ObjectSummary list) ---

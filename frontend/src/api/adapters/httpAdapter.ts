@@ -1,33 +1,34 @@
 /**
- * HTTP adapter — talks to the FastAPI backend described in contracts/openapi.json.
+ * HTTP adapter — talks to the FastAPI backend described in contracts/openapi.json (B3/B4).
  */
 import { buildQuery, type ApiAdapter } from "../adapter";
 import { ApiError } from "../errors";
-import { BUILTIN_SCENARIOS } from "../scenarioCatalog";
-import type { ScenarioInfo } from "../../types/api";
 
 export interface HttpAdapterOptions {
   /** Base URL, e.g. "http://localhost:8000". Empty string = same origin (Vite proxy). */
   baseUrl: string;
   timeoutMs?: number;
+  /** Optimizer endpoints can take tens of seconds (strategy comparison observed at 16 s+). */
+  slowTimeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** Operator token sent as X-Demo-Token on mutating requests (see api/demoToken.ts). */
+  getDemoToken?: () => string | null;
 }
 
-export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, fetchImpl }: HttpAdapterOptions): ApiAdapter {
+export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, slowTimeoutMs = 120_000, fetchImpl, getDemoToken = () => null }: HttpAdapterOptions): ApiAdapter {
   const base = baseUrl.replace(/\/+$/, "");
   const doFetch: typeof fetch = fetchImpl ?? ((...args) => globalThis.fetch(...args));
 
-  async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: "GET" | "POST", path: string, body?: unknown, timeout = timeoutMs): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const token = method === "POST" ? getDemoToken() : null;
+    if (token) headers["X-Demo-Token"] = token;
     let res: Response;
     try {
-      res = await doFetch(`${base}${path}`, {
-        method,
-        headers: body !== undefined ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal: controller.signal,
-      });
+      res = await doFetch(`${base}${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal: controller.signal });
     } catch (e) {
       if (controller.signal.aborted) throw new ApiError("timeout", path);
       throw new ApiError("network", path, null, e instanceof Error ? e.message : undefined);
@@ -35,6 +36,8 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, fetchImpl }: Ht
       clearTimeout(timer);
     }
     if (res.status === 404) throw new ApiError("not_found", path, 404);
+    if (res.status === 401) throw new ApiError("unauthorized", path, 401);
+    if (res.status === 409) throw new ApiError("conflict", path, 409);
     if (!res.ok) throw new ApiError("http", path, res.status, `${res.status} ${res.statusText}: ${path}`);
     try {
       return (await res.json()) as T;
@@ -43,15 +46,14 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, fetchImpl }: Ht
     }
   }
 
-  const get = <T>(path: string) => request<T>("GET", path);
-  const post = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
+  const get = <T>(path: string, timeout?: number) => request<T>("GET", path, undefined, timeout);
+  const post = <T>(path: string, body?: unknown, timeout?: number) => request<T>("POST", path, body, timeout);
   const enc = encodeURIComponent;
+  const sim = "/api/v1/simulation";
 
   return {
     mode: "http",
-    // Flip a flag once the matching contract change is agreed (see FRONTEND_NEXT.md).
-    // B2: no scenario list endpoint, speed only at start, no autoplay loop.
-    capabilities: { scenarioCatalog: false, runtimeSpeed: false, autoAdvance: false },
+    capabilities: { optimizer: true },
     health: () => get("/health"),
 
     listObjects: () => get("/api/v1/objects"),
@@ -63,14 +65,21 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, fetchImpl }: Ht
     listEvents: (q = {}) =>
       get(`/api/v1/events${buildQuery({ object_id: q.object_id, severity: q.severity, limit: q.limit, offset: q.offset })}`),
 
-    // TODO(contract): switch to GET /api/v1/scenarios once it is added to openapi.json.
-    listScenarios: async (): Promise<ScenarioInfo[]> => structuredClone([...BUILTIN_SCENARIOS]),
-    simulationStatus: () => get("/api/v1/simulation/status"),
-    // B2 contract: { object_id, scenario_id, speed_factor? }; 404 for an unknown id.
-    startSimulation: ({ object_id, scenario_id, speed_factor }) => post("/api/v1/simulation/start", { object_id, scenario_id, ...(speed_factor !== undefined ? { speed_factor } : {}) }),
-    stopSimulation: () => post("/api/v1/simulation/stop"),
-    stepSimulation: () => post("/api/v1/simulation/step"),
-    resetSimulation: () => post("/api/v1/simulation/reset"),
-    savePlan: (actions) => post("/api/v1/simulation/plan/save", actions),
+    listScenarios: () => get(`${sim}/scenarios`),
+    simulationStatus: () => get(`${sim}/status`),
+    startSimulation: ({ object_id, scenario_id, speed_factor }) => post(`${sim}/start`, { object_id, scenario_id, ...(speed_factor !== undefined ? { speed_factor } : {}) }),
+    stopSimulation: () => post(`${sim}/stop`),
+    pauseSimulation: () => post(`${sim}/pause`),
+    resumeSimulation: () => post(`${sim}/resume`),
+    setSimulationSpeed: (speed_factor) => post(`${sim}/speed`, { speed_factor }),
+    stepSimulation: () => post(`${sim}/step`),
+    resetSimulation: () => post(`${sim}/reset`),
+
+    getRuntimeState: () => get(`${sim}/runtime-state`),
+    getForecast: (horizon) => get(`${sim}/forecast${buildQuery({ horizon_minutes: horizon })}`, slowTimeoutMs),
+    getOptimizationPlan: (q) => get(`${sim}/optimization/plan${buildQuery({ target_horizon_minutes: q.target_horizon_minutes, forecast_horizon_minutes: q.forecast_horizon_minutes })}`, slowTimeoutMs),
+    compareStrategies: (q) => get(`${sim}/compare${buildQuery({ target_horizon_minutes: q.target_horizon_minutes, forecast_horizon_minutes: q.forecast_horizon_minutes })}`, slowTimeoutMs),
+    virtualExecute: (req) => post(`${sim}/plan/virtual-execute`, req, slowTimeoutMs),
+    savePlan: (actions) => post(`${sim}/plan/save`, actions),
   };
 }

@@ -21,3 +21,4 @@ select, input { padding: var(--space-1) var(--space-2); border: 1px solid var(--
 .small { font-size: var(--font-size-small); }
 .text-critical { color: var(--status-critical); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.text-warning { color: var(--status-degraded); }

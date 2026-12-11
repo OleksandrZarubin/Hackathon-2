@@ -36,7 +36,7 @@ from .models.api import (
     SavedPlan,
     SimulationStatus,
 )
-from .models.common import Severity
+from .models.common import EventStatus, Severity
 from .modules.digital_twin import DigitalTwin, StepEvent
 from .registry import object_registry
 from .scenarios import scenario_registry
@@ -68,6 +68,7 @@ class SimulationEngine:
         return SimulationStatus(
             scenario_id=self._twin.scenario.id if self._twin else None,
             object_id=self._twin.cfg.id if self._twin else None,
+            simulation_run_id=self._twin.state.run_id if self._twin else None,
             running=self._running,
             auto_running=self._auto_running,
             sim_time=self._twin.state.sim_time_minutes if self._twin else 0.0,
@@ -83,12 +84,16 @@ class SimulationEngine:
         into a 404. The auto-loop is NOT started automatically — call
         resume() for that; a bare start() behaves exactly like before
         Phase B4, so existing manual-step-driven tests are unaffected.
+
+        Generates a fresh simulation_run_id every time (frontend feedback
+        section 4) — the twin itself is the one source of truth for it
+        (`self._twin.state.run_id`), not duplicated as a separate field here.
         """
         cfg = object_registry.get_config(object_id)
         if cfg is None:
             raise ObjectNotFoundError(object_id)
         scenario = scenario_registry.get(scenario_id)
-        self._twin = DigitalTwin(cfg, scenario)
+        self._twin = DigitalTwin(cfg, scenario, run_id=str(uuid.uuid4()))
         self._running = True
         self._auto_running = False
         self._speed_factor = speed_factor if speed_factor > 0 else 1.0
@@ -133,9 +138,10 @@ class SimulationEngine:
         """What both manual POST /simulation/step and the auto-loop call."""
         async with self._step_lock:
             object_id = self._twin.cfg.id if self._twin else None
+            run_id = self._twin.state.run_id if self._twin else None
             info = self.step()
             for ev in self.drain_events():
-                event_journal.append_event(object_id=object_id, step_event=ev)
+                event_journal.append_event(object_id=object_id, simulation_run_id=run_id, step_event=ev)
             return info
 
     def reset(self) -> None:
@@ -167,8 +173,11 @@ class SimulationEngine:
             EventJournalEntry(
                 id=str(uuid.uuid4()),
                 object_id=self._twin.cfg.id if self._twin else None,
+                simulation_run_id=self._twin.state.run_id if self._twin else None,
                 code="plan.confirmed",
                 severity=Severity.info,
+                status=EventStatus.resolved,  # a confirmation is a one-off record, not an ongoing condition
+                resolved_at=datetime.now(UTC),
                 message=event_message("plan.confirmed"),
                 params={"plan_id": plan.plan_id, "action_count": len(actions)},
                 raised_at=datetime.now(UTC),

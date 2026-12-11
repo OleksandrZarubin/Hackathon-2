@@ -69,5 +69,18 @@ async def get_timeseries(
 
 @router.get("/{object_id}/alerts", response_model=list[AlertItem])
 async def get_alerts(object_id: str = Path(...)) -> list[AlertItem]:
+    """Real active/acknowledged alerts for the object's current simulation
+    run (frontend feedback section 3) — built from the Event Journal, the
+    same single source list_events() reads, not a separate store. Empty
+    when no simulation is currently running for this object (there is no
+    "current run" to show; history remains reachable via GET /events)."""
+    from ..modules.view import build_live_alerts
     from ..registry import object_registry
-    return object_registry.get_alerts(object_id)
+
+    twin = _active_twin_for(object_id)
+    if twin is not None:
+        return build_live_alerts(twin)
+
+    if object_registry.get_config(object_id) is None:
+        raise HTTPException(404, f"Object '{object_id}' not found")
+    return []

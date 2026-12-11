@@ -7,7 +7,10 @@ decides which one to use for a given request.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from ..models.api import (
+    AlertItem,
     ObjectDetail,
     ObjectSummary,
     Quantity,
@@ -70,17 +73,52 @@ def _resource_states(cfg: ObjectConfig, twin: DigitalTwin) -> list[ResourceState
     return states
 
 
+def build_live_alerts(twin: DigitalTwin) -> list[AlertItem]:
+    """The real source of ObjectDetail.alerts / GET /objects/{id}/alerts —
+    a trimmed, object-scoped PROJECTION of the Event Journal's entries for
+    this object_id + the twin's current simulation_run_id, not an
+    independently-maintained second store (frontend feedback section 3).
+    Only non-resolved entries count as "alerts" here; resolved history is
+    still reachable via GET /events with an explicit status filter.
+    """
+    from ..journal import event_journal
+
+    entries = event_journal.list_events(
+        object_id=twin.cfg.id, simulation_run_id=twin.state.run_id, limit=10_000
+    )
+    alerts = []
+    for e in entries:
+        if e.status.value == "resolved":
+            continue
+        alerts.append(
+            AlertItem(
+                id=e.id,
+                object_id=e.object_id or twin.cfg.id,
+                type=e.code.split(".")[0],
+                reason_code=e.code,
+                severity=e.severity,
+                status=e.status,
+                timestamp=e.raised_at,
+                message=e.message,
+                params=e.params,
+                acknowledged_at=e.acknowledged_at,
+                resolved_at=e.resolved_at,
+            )
+        )
+    return alerts
+
+
 def build_live_summary(twin: DigitalTwin) -> ObjectSummary:
     cfg = twin.cfg
     resources = _resource_states(cfg, twin)
-    unserved_alerts = sum(1 for c in twin.state.consumers.values() if not c.served)
+    alerts = build_live_alerts(twin)
     return ObjectSummary(
         id=cfg.id,
         name=cfg.name,
         category=cfg.category,
         status=worst_status([r.status for r in resources]),
         autonomy_hours=_live_autonomy_hours(twin),
-        alerts=unserved_alerts,
+        alerts=len(alerts),
     )
 
 
@@ -96,7 +134,7 @@ def build_live_detail(twin: DigitalTwin) -> ObjectDetail:
         autonomy_hours=_live_autonomy_hours(twin),
         resources=resources,
         timeseries=[],
-        alerts=[],
+        alerts=build_live_alerts(twin),
     )
 
 
@@ -130,18 +168,28 @@ def build_live_timeseries(
     object_config resource id, since one telemetry sample mixes several
     distinct physical quantities per step.
     """
+    _META_KEYS = {"ts_minute", "ts_unix", "created_at_unix"}
     samples = twin.state.telemetry
     if since is not None:
         samples = [s for s in samples if s["ts_minute"] >= since]
     samples = samples[-limit:]
 
-    keys = {k for s in samples for k in s if k != "ts_minute"}
+    keys = {k for s in samples for k in s if k not in _META_KEYS}
     if resource is not None:
         keys &= {resource}
 
     channels = []
     for key in sorted(keys):
-        points = [TimeSeriesPoint(ts=s["ts_minute"], value=s[key]) for s in samples if key in s]
+        points = [
+            TimeSeriesPoint(
+                ts=s["ts_unix"],
+                simulation_minute=s["ts_minute"],
+                value=s[key],
+                created_at=datetime.fromtimestamp(s["created_at_unix"], tz=UTC),
+            )
+            for s in samples
+            if key in s
+        ]
         channels.append(
             TimeSeriesChannel(
                 resource_id=key,

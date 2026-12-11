@@ -11,14 +11,13 @@ from __future__ import annotations
 from .models.common import LocalizedText
 
 _MESSAGES: dict[str, tuple[str, str]] = {
-    "grid.outage.started": ("External grid outage started.", "Почалося відключення зовнішньої мережі."),
-    "grid.outage.ended": ("External grid outage ended.", "Відключення зовнішньої мережі закінчилося."),
-    "grid.voltage_sag.started": ("Grid voltage sag started.", "Почався провал напруги мережі."),
-    "grid.voltage_sag.ended": ("Grid voltage sag ended.", "Провал напруги мережі закінчився."),
-    "water.supply_loss.started": ("External water supply lost.", "Втрачено зовнішнє водопостачання."),
-    "water.supply_loss.ended": ("External water supply restored.", "Зовнішнє водопостачання відновлено."),
-    "generator.failure.started": ("Generator failure started.", "Почалася несправність генератора."),
-    "generator.failure.ended": ("Generator failure ended.", "Несправність генератора усунена."),
+    # One bare code per fault type now (not separate ".started"/".ended"
+    # variants) — the journal entry's own `status` (active/resolved)
+    # conveys which half of the lifecycle it's in; see app/journal.py.
+    "grid.outage": ("External grid outage.", "Відключення зовнішньої мережі."),
+    "grid.voltage_sag": ("Grid voltage sag.", "Провал напруги мережі."),
+    "water.supply_loss": ("External water supply lost.", "Втрачено зовнішнє водопостачання."),
+    "generator.failure": ("Generator failure.", "Несправність генератора."),
     "fault.unimplemented_type": (
         "Scenario fault type has no physical model yet; no effect was applied.",
         "Для цього типу аварії ще немає фізичної моделі; ефект не застосовано.",

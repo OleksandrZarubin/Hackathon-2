@@ -82,13 +82,25 @@ Tests: 40 → 73 (`tests/test_physics.py` for the pure physics functions, `tests
 - `ObjectSummary`/`ObjectDetail.autonomy_hours`: real value (48h live-view horizon) while a simulation is running and a deficit exists within that window; `null` otherwise — no longer unconditionally `null`.
 - `POST /simulation/plan/save`'s `actions` body is now `list[DynamicPlanAction]` (structured Pydantic), not `list[dict]` — **this is a breaking shape change**, flagged for the frontend.
 - `plan/save` now also appends a `plan.confirmed` entry to the Event Journal (fixes a latent gap vs. `docs/SAFETY_REQUIREMENTS.md` S-4, which always said this should happen).
-- `TimeSeriesPoint.ts`'s OpenAPI description was wrong since Phase 0 (said "Unix epoch seconds," always was simulated minutes) — corrected, not a behavior change, but worth knowing if frontend code assumed epoch seconds.
 
 Tests: 73 → 106 (`tests/test_forecast.py` — analytical correctness on a hand-computable fixture, limiting-resource identification, thermal/water-specific forecasts, no-infinite-computation, reserve-respected, independence-from-live-sim, caching; `tests/test_optimizer.py` — feasible/infeasible/no-action-needed, never-shed-critical; `tests/test_strategies.py` — reproducibility, C-no-worse-than-B; `tests/test_api.py` additions — auto-loop pause/resume, runtime-state, plan-confirmed journaling, virtual-execute's critical-consumer refusal, the demo-token gate).
 
+## B3/B4 follow-up — frontend integration feedback fixes — DONE
+
+Four fixes requested after the frontend's first integration pass against the above. Full detail (exact model diffs, nullable fields, example JSON) in `docs/FRONTEND_API_HANDOFF.md`'s new "Follow-up fixes" section — summary here:
+
+| Fix | What changed |
+|---|---|
+| **F1 — Telemetry timestamps** | `TimeSeriesPoint.ts`'s OpenAPI description had said "Unix epoch seconds" since Phase 0 while actually always holding simulated minutes — now genuinely fixed, not just documented. `ts` is a real UNIX timestamp anchored to the run's start (`ObjectRuntimeState.run_started_at_unix + sim_time_minutes*60`); the old minute-offset value moved to a new `simulation_minute` field; a new `created_at` holds the real wall-clock recording time, audit-only. Real and virtual time are never mixed in one field again. |
+| **F2 — Event lifecycle** | `EventJournalEntry`/`AlertItem.acknowledged: bool` replaced by a 3-state `status: active \| acknowledged \| resolved` (`app/models/common.py::EventStatus`). `StepEvent` (`app/modules/digital_twin.py`) now carries `condition_key`/`lifecycle` (`raised`/`resolved`/`instant`); `EventJournal.append_event()` (`app/journal.py`) uses `condition_key` to resolve the *same* entry a condition's clearing refers to, instead of creating a second one — exercised directly in `tests/test_journal.py` and end-to-end in `tests/test_digital_twin.py`/`test_api.py`. New `POST /events/{id}/acknowledge` — an operator action that never resolves the event itself (S-4-style separation). The old separate `.started`/`.ended` codes for scenario faults (e.g. `grid.outage.started`) are gone — one bare code (`grid.outage`) now carries the whole lifecycle via `status`. |
+| **F3 — Real alerts** | `ObjectDetail.alerts`/`GET /objects/{id}/alerts` were always `[]`; now built by `app/modules/view.py::build_live_alerts()` as a trimmed projection of the Event Journal for the object's current run — not a second, independently-maintained store. `ObjectSummary.alerts` is always `len()` of that same list. `ObjectRegistry.get_alerts()` (the old always-`[]` stub) was removed as dead code. `AlertItem`'s shape changed to match (`type`, `reason_code`, `status`, `timestamp`, `params`, `acknowledged_at`). |
+| **F4 — `simulation_run_id`** | Every `start()` generates a fresh one (`SimulationEngine.start()`, stored as the one source of truth on `ObjectRuntimeState.run_id`, not duplicated elsewhere); `null` again after `reset()`. `EventJournalEntry`/`SimulationStatus` both expose it. `EventJournal.list_events()` gained `simulation_run_id`/`status` filters. `reset()` already discarded the twin (so `.../alerts` naturally returns `[]` — no "current run" to report on) and already never touched `event_journal._entries` — both requirements were already true by the existing architecture; this just makes "current run" a well-defined, filterable concept instead of an implicit one. |
+
+Tests: 106 → 132 (`tests/test_journal.py` — new, the lifecycle state machine in isolation; `tests/test_digital_twin.py`/`test_api.py` additions — timestamp correctness, no-duplicate-active-conditions, alert/summary consistency, reset-keeps-history, run-id filtering, acknowledge's 404/idempotency rules).
+
 ## In Progress
 
-_Nothing — B3/B4 complete. See `docs/BACKEND_NEXT.md` for the B5/B6 prompt (Rule-Based Anomaly Detector & Isolation Forest)._
+_Nothing — B3/B4 and its follow-up fixes are complete. See `docs/BACKEND_NEXT.md` for the B5/B6 prompt (Rule-Based Anomaly Detector & Isolation Forest)._
 
 ## Planned (B5+)
 

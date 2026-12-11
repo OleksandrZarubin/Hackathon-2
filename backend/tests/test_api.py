@@ -148,8 +148,16 @@ async def test_timeseries_returns_real_telemetry_after_steps(client):
     assert r.status_code == 200
     channels = {c["resource_id"]: c for c in r.json()}
     assert "voltage_v" in channels
-    assert len(channels["voltage_v"]["data"]) == 5
-    assert [p["ts"] for p in channels["voltage_v"]["data"]] == [1.0, 2.0, 3.0, 4.0, 5.0]
+    points = channels["voltage_v"]["data"]
+    assert len(points) == 5
+    # simulation_minute is the virtual-time axis (frontend feedback section 1)
+    assert [p["simulation_minute"] for p in points] == [1.0, 2.0, 3.0, 4.0, 5.0]
+    # ts is a real UNIX-style timestamp for that SAME virtual instant —
+    # strictly increasing, 60 real-equivalent seconds apart (1 sim minute
+    # per 60s step), never equal to simulation_minute.
+    assert all(b - a == pytest.approx(60.0) for a, b in zip([p["ts"] for p in points], [p["ts"] for p in points][1:]))
+    assert points[0]["ts"] > 1e9  # a real-looking UNIX timestamp, not a small virtual-minute value
+    assert points[0]["created_at"] is not None
 
 
 @pytest.mark.anyio
@@ -329,3 +337,128 @@ async def test_demo_token_gates_mutating_endpoints(client, monkeypatch):
     # read-only endpoints stay open regardless
     r = await client.get("/api/v1/simulation/status")
     assert r.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Frontend feedback follow-up: alerts, event lifecycle, run ids, timestamps
+# ---------------------------------------------------------------------------
+
+@pytest.mark.anyio
+async def test_object_detail_alerts_matches_object_summary_alert_count(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    for _ in range(15):  # outage starts at minute 10
+        await client.post("/api/v1/simulation/step")
+
+    detail = (await client.get("/api/v1/objects/school-a1")).json()
+    summaries = (await client.get("/api/v1/objects")).json()
+    summary = next(s for s in summaries if s["id"] == "school-a1")
+    assert summary["alerts"] == len(detail["alerts"])
+    assert len(detail["alerts"]) > 0  # the outage really is active by now
+    alert = detail["alerts"][0]
+    for field in ("id", "type", "reason_code", "severity", "status", "timestamp", "params"):
+        assert field in alert
+
+
+@pytest.mark.anyio
+async def test_dedicated_alerts_endpoint_matches_object_detail_alerts(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    for _ in range(15):
+        await client.post("/api/v1/simulation/step")
+    detail = (await client.get("/api/v1/objects/school-a1")).json()
+    alerts = (await client.get("/api/v1/objects/school-a1/alerts")).json()
+    assert [a["id"] for a in alerts] == [a["id"] for a in detail["alerts"]]
+
+
+@pytest.mark.anyio
+async def test_event_auto_resolves_when_condition_clears(client):
+    # event_journal is a module-level singleton that (correctly, per
+    # production design) never auto-clears between simulation runs — so
+    # this filters to the current run's own events, as a real client
+    # tracking "this run" via GET /simulation/status would.
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    run_id = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    for _ in range(480):  # outage: minute 10 to 470, scenario ends at 480
+        await client.post("/api/v1/simulation/step")
+
+    events = (await client.get("/api/v1/events", params={"simulation_run_id": run_id})).json()
+    outage_entries = [e for e in events if e["code"] == "grid.outage"]
+    assert len(outage_entries) == 1  # one entry for the whole occurrence, not one per step
+    assert outage_entries[0]["status"] == "resolved"
+    assert outage_entries[0]["resolved_at"] is not None
+
+
+@pytest.mark.anyio
+async def test_acknowledge_event_does_not_resolve_it(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    run_id = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    for _ in range(15):
+        await client.post("/api/v1/simulation/step")
+    events = (await client.get("/api/v1/events", params={"simulation_run_id": run_id})).json()
+    active = next(e for e in events if e["status"] == "active")
+
+    r = await client.post(f"/api/v1/events/{active['id']}/acknowledge")
+    assert r.status_code == 200
+    acked = r.json()
+    assert acked["status"] == "acknowledged"
+    assert acked["resolved_at"] is None  # acknowledging never closes the cause
+
+    # the live condition is still ongoing — it shows up as an alert still
+    alerts = (await client.get("/api/v1/objects/school-a1/alerts")).json()
+    assert any(a["id"] == active["id"] and a["status"] == "acknowledged" for a in alerts)
+
+
+@pytest.mark.anyio
+async def test_acknowledge_unknown_event_is_404(client):
+    r = await client.post("/api/v1/events/no-such-event/acknowledge")
+    assert r.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_each_start_gets_a_fresh_simulation_run_id(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    run_id_1 = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    assert run_id_1 is not None
+
+    await client.post("/api/v1/simulation/reset")
+    status_after_reset = (await client.get("/api/v1/simulation/status")).json()
+    assert status_after_reset["simulation_run_id"] is None
+
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    run_id_2 = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    assert run_id_2 != run_id_1
+
+
+@pytest.mark.anyio
+async def test_reset_clears_current_alerts_but_keeps_journal_history(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    run_id_1 = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    for _ in range(15):
+        await client.post("/api/v1/simulation/step")
+
+    alerts_before_reset = (await client.get("/api/v1/objects/school-a1/alerts")).json()
+    assert len(alerts_before_reset) > 0
+
+    await client.post("/api/v1/simulation/reset")
+
+    alerts_after_reset = (await client.get("/api/v1/objects/school-a1/alerts")).json()
+    assert alerts_after_reset == []  # no current run -> nothing in the "current view"
+
+    history = (await client.get("/api/v1/events", params={"simulation_run_id": run_id_1})).json()
+    assert len(history) > 0  # the previous run's journal entries are NOT deleted
+
+
+@pytest.mark.anyio
+async def test_events_endpoint_filters_by_run_id_and_status(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    run_id = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    for _ in range(15):
+        await client.post("/api/v1/simulation/step")
+
+    by_run = (await client.get("/api/v1/events", params={"simulation_run_id": run_id})).json()
+    assert all(e["simulation_run_id"] == run_id for e in by_run)
+
+    by_status = (await client.get("/api/v1/events", params={"status": "active"})).json()
+    assert all(e["status"] == "active" for e in by_status)
+
+    other_run = (await client.get("/api/v1/events", params={"simulation_run_id": "nonexistent-run"})).json()
+    assert other_run == []

@@ -9,6 +9,7 @@ from pydantic import Field
 
 from .common import (
     Code,
+    EventStatus,
     HealthStatus,
     LocalizedText,
     Priority,
@@ -34,13 +35,29 @@ class ObjectSummary(StrictModel):
 
 
 class AlertItem(StrictModel):
+    """A trimmed, object-scoped projection of EventJournalEntry — never an
+    independently-maintained alert store (frontend feedback section 3).
+    `GET /objects/{id}/alerts` and `ObjectDetail.alerts` both build this
+    from the same app.journal.event_journal `GET /events` reads, by
+    filtering to this object_id and status != resolved (see
+    app/modules/view.py::build_live_alerts`)."""
+
     id: str
     object_id: Slug
-    code: Code
+    type: str = Field(
+        description="Coarse category — the first dot-segment of reason_code, e.g. 'battery', 'water', 'fuel', "
+        "'power', 'generator', 'dep' — for icon/grouping; reason_code is the specific one."
+    )
+    reason_code: Code
     severity: Severity
+    status: EventStatus
+    timestamp: datetime = Field(description="When the alert first occurred (= the underlying event's raised_at).")
     message: LocalizedText
-    raised_at: datetime
-    acknowledged: bool = False
+    params: dict[str, str | float | int | bool] = Field(
+        default_factory=dict, description="For EN/UK localization alongside reason_code — never pre-rendered text."
+    )
+    acknowledged_at: datetime | None = None
+    resolved_at: datetime | None = None
 
 
 class ResourceState(StrictModel):
@@ -54,8 +71,18 @@ class ResourceState(StrictModel):
 
 
 class TimeSeriesPoint(StrictModel):
-    ts: float = Field(description="Unix epoch seconds.")
+    """Frontend feedback section 1 — real and virtual time are kept separate,
+    never mixed into one field."""
+
+    ts: float = Field(
+        description="A real UNIX timestamp (seconds) for this sample's VIRTUAL simulation instant: "
+        "run_started_at_unix + simulation_minute*60. NOT the wall-clock time the sample was recorded — see created_at."
+    )
+    simulation_minute: float = Field(description="Minutes since the current simulation run started.")
     value: float
+    created_at: datetime | None = Field(
+        default=None, description="The real wall-clock time this sample was recorded, for audit only."
+    )
 
 
 class TimeSeriesChannel(StrictModel):
@@ -81,13 +108,25 @@ class ObjectDetail(StrictModel):
 
 
 class EventJournalEntry(StrictModel):
+    """Lifecycle (frontend feedback section 2): active -> acknowledged is an
+    operator action (POST /events/{id}/acknowledge) that never resolves
+    the event by itself; active/acknowledged -> resolved happens only when
+    the underlying condition actually clears (resolved_at auto-filled by
+    the same code path that raised it — see app/modules/digital_twin.py's
+    StepEvent.lifecycle and app/journal.py). resolved is terminal."""
+
     id: str
     object_id: Slug | None
+    simulation_run_id: Slug | None = Field(
+        default=None, description="Ties this entry to one start()/reset() lifecycle — see SimulationStatus."
+    )
     code: Code
     severity: Severity
+    status: EventStatus = EventStatus.active
     message: LocalizedText
     params: dict[str, str | float | int | bool]
     raised_at: datetime
+    acknowledged_at: datetime | None = None
     resolved_at: datetime | None = None
     decision: str | None = None
 
@@ -95,6 +134,10 @@ class EventJournalEntry(StrictModel):
 class SimulationStatus(StrictModel):
     object_id: Slug | None = None
     scenario_id: Slug | None
+    simulation_run_id: Slug | None = Field(
+        default=None,
+        description="New per start() (and absent after reset()) — filter GET /events by this for 'current run only'.",
+    )
     running: bool
     auto_running: bool = Field(
         default=False, description="Whether the background auto-advance loop (Phase B4) is currently stepping."

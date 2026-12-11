@@ -53,13 +53,24 @@ def test_temporary_fault_restores_after_duration():
 
 
 def test_simulation_is_reproducible_for_the_same_seed():
+    """The physics trajectory is exactly reproducible. ts_unix/created_at_unix
+    are deliberately real-wall-clock-anchored (frontend feedback section 1)
+    and are NOT part of that claim — two separately-constructed twins get
+    different run_started_at_unix anchors even for an identical seed, by
+    design, so those two keys are excluded from this comparison."""
     scenario = _scenario("extended-outage")
     twin_a = DigitalTwin(_school(), scenario)
     twin_b = DigitalTwin(_school(), scenario)
     for _ in range(15):
         twin_a.step(60)
         twin_b.step(60)
-    assert twin_a.state.telemetry == twin_b.state.telemetry
+
+    def _physics_only(sample: dict) -> dict:
+        return {k: v for k, v in sample.items() if k not in ("ts_unix", "created_at_unix")}
+
+    telemetry_a = [_physics_only(s) for s in twin_a.state.telemetry]
+    telemetry_b = [_physics_only(s) for s in twin_b.state.telemetry]
+    assert telemetry_a == telemetry_b
     assert twin_a.state.battery.energy_kwh == twin_b.state.battery.energy_kwh
 
 
@@ -104,3 +115,72 @@ def test_telemetry_history_accumulates_one_sample_per_step():
         twin.step(60)
     assert len(twin.state.telemetry) == 5
     assert [s["ts_minute"] for s in twin.state.telemetry] == [1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+# ---------------------------------------------------------------------------
+# Frontend feedback follow-up: telemetry timestamps, event lifecycle, run ids
+# ---------------------------------------------------------------------------
+
+def test_telemetry_ts_unix_is_anchored_to_run_start_not_wall_clock_now():
+    """ts_unix must track VIRTUAL time (run_started_at_unix + sim minutes),
+    not literally "now" at the moment the sample was recorded."""
+    twin = DigitalTwin(_school(), _scenario("normal-day"))
+    for _ in range(3):
+        twin.step(60)
+    samples = twin.state.telemetry
+    for i, s in enumerate(samples, start=1):
+        expected = twin.state.run_started_at_unix + i * 60.0
+        assert s["ts_unix"] == pytest.approx(expected)
+    # strictly 60 (real-equivalent) seconds apart per 60s step, matching
+    # ts_minute's 1-minute spacing — never equal to ts_minute itself.
+    assert samples[1]["ts_unix"] - samples[0]["ts_unix"] == pytest.approx(60.0)
+    assert samples[0]["ts_unix"] != samples[0]["ts_minute"]
+
+
+def test_telemetry_created_at_is_real_wall_clock_not_virtual_time():
+    import time
+
+    twin = DigitalTwin(_school(), _scenario("normal-day"))
+    before = time.time()
+    twin.step(60)
+    after = time.time()
+    created_at = twin.state.telemetry[0]["created_at_unix"]
+    assert before <= created_at <= after + 0.5
+
+
+def test_each_twin_gets_its_own_run_id_by_default():
+    twin_a = DigitalTwin(_school(), _scenario("normal-day"))
+    twin_b = DigitalTwin(_school(), _scenario("normal-day"))
+    assert twin_a.state.run_id != twin_b.state.run_id
+
+
+def test_explicit_run_id_is_used_when_given():
+    twin = DigitalTwin(_school(), _scenario("normal-day"), run_id="explicit-run-123")
+    assert twin.state.run_id == "explicit-run-123"
+
+
+def test_digital_twin_never_raises_a_duplicate_active_condition_across_steps():
+    """The real duplicate-prevention guarantee (section 2's "Предотвращай
+    дублирование активных событий") lives in DigitalTwin._active_conditions:
+    a persistent fault (e.g. a multi-step grid outage) must produce exactly
+    one "raised" StepEvent for grid.outage, not one per step."""
+    twin = DigitalTwin(_school(), _scenario("extended-outage"))  # outage: minute 10-470
+    raised_grid_outage = 0
+    for _ in range(100):
+        for ev in twin.step(60):
+            if ev.code == "grid.outage" and ev.lifecycle == "raised":
+                raised_grid_outage += 1
+    assert raised_grid_outage == 1
+
+
+def test_fault_resolve_event_carries_the_same_condition_key_as_its_raise():
+    twin = DigitalTwin(_school(), _scenario("extended-outage"))  # outage: minute 10, duration 460 -> ends 470
+    raised_key = None
+    resolved_key = None
+    for _ in range(480):
+        for ev in twin.step(60):
+            if ev.code == "grid.outage" and ev.lifecycle == "raised":
+                raised_key = ev.condition_key
+            if ev.code == "grid.outage" and ev.lifecycle == "resolved":
+                resolved_key = ev.condition_key
+    assert raised_key is not None and raised_key == resolved_key

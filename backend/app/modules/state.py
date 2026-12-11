@@ -107,6 +107,15 @@ class ConsumerState:
 class ObjectRuntimeState:
     object_id: str
     scenario_id: str
+    # Identifies one start()/reset() lifecycle (frontend feedback,
+    # section 4): event journal entries and telemetry are tied to this so
+    # a reset's fresh run never gets confused with the previous one's
+    # history, and the journal can be filtered to "this run" vs "history".
+    run_id: str
+    # Real-world UNIX time this run began — the anchor telemetry's `ts`
+    # (frontend feedback, section 1) is computed from: ts = run_started_at_unix
+    # + sim_time_minutes * 60. Never mixed with sim_time_minutes itself.
+    run_started_at_unix: float = 0.0
     sim_time_minutes: float = 0.0
     electricity: ElectricityBusState = field(default_factory=ElectricityBusState)
     battery: BatteryState | None = None

@@ -6,6 +6,117 @@
 > `/api/v1/simulation/*`; everything here is relative to
 > `http://localhost:8000`.
 
+## Follow-up fixes from your B2 integration feedback (read this first)
+
+Four fixes landed on top of the B3/B4 work below, directly from your
+feedback. All four are **breaking shape changes** — update your client.
+
+### F1. Telemetry timestamps — real vs. virtual time, finally separated
+
+`TimeSeriesPoint` was `{ts, value}` where `ts` was documented as "Unix
+epoch seconds" but was actually always simulated minutes (a pre-existing
+mislabel, not something B3/B4 introduced). It is now:
+
+```json
+{
+  "ts": 1734000120.0,
+  "simulation_minute": 2.0,
+  "value": 229.8,
+  "created_at": "2026-12-12T10:00:03.142Z"
+}
+```
+
+- **`ts`**: a real UNIX timestamp (seconds) for this sample's *virtual*
+  instant — `run_started_at_unix + simulation_minute * 60`. It is anchored
+  to when the current simulation run began, not to real "now".
+- **`simulation_minute`**: minutes since the current run started — this
+  is what the old (mislabeled) `ts` actually held. **If your charting
+  code used `ts` as a minute offset, switch it to `simulation_minute`.**
+  If it assumed `ts` was a real epoch second count, it was already wrong;
+  it can now actually be used that way.
+- **`created_at`**: the real wall-clock instant the sample was recorded —
+  audit-only, never use it as a chart axis (stepping 100 times manually
+  in under a second gives 100 nearly-identical `created_at` values, by
+  design).
+
+### F2. Event lifecycle — `active` → `acknowledged` → `resolved`
+
+`EventJournalEntry.acknowledged: bool` is gone. There's now a `status`
+field with three states:
+
+```json
+{
+  "id": "e1...", "object_id": "school-a1", "simulation_run_id": "run-1...",
+  "code": "grid.outage", "severity": "warning", "status": "active",
+  "message": {"en": "External grid outage.", "uk": "Відключення зовнішньої мережі."},
+  "params": {}, "raised_at": "2026-12-12T10:10:00Z",
+  "acknowledged_at": null, "resolved_at": null
+}
+```
+
+- **`active`**: the underlying condition is still present.
+- **`acknowledged`**: an operator called `POST /events/{id}/acknowledge`
+  (🔒 gated like other mutating endpoints) — **this does not resolve the
+  event**. The condition can still be ongoing.
+- **`resolved`**: the underlying condition actually cleared — the backend
+  fills `resolved_at` automatically, on the exact same entry (never a
+  second entry for the same occurrence). Terminal state.
+- One journal entry per *occurrence*, not per simulation step: a grid
+  outage lasting 460 simulated minutes produces exactly one
+  `grid.outage` entry, `active` until it clears, then `resolved`.
+- `POST /events/{id}/acknowledge` returns `404` for an unknown id **or**
+  an already-`resolved` one (acknowledging a closed event isn't
+  meaningful).
+
+### F3. `ObjectDetail.alerts` / `GET /objects/{id}/alerts` are now real
+
+Both used to always return `[]`. Both now return the object's real,
+currently non-resolved events (`active` + `acknowledged`), built from the
+same Event Journal `GET /events` reads — not a second, independently
+maintained list. `ObjectSummary.alerts` (the integer count) is always
+exactly `len(that same list)`.
+
+`AlertItem`'s shape changed (`code`→`reason_code`, new `type`, new
+`status` replacing the boolean, new `params`):
+
+```json
+{
+  "id": "e1...", "object_id": "school-a1",
+  "type": "grid",
+  "reason_code": "grid.outage",
+  "severity": "warning", "status": "active",
+  "timestamp": "2026-12-12T10:10:00Z",
+  "message": {"en": "...", "uk": "..."},
+  "params": {},
+  "acknowledged_at": null, "resolved_at": null
+}
+```
+
+`type` is a coarse category (first dot-segment of `reason_code` — `grid`,
+`battery`, `water`, `fuel`, `power`, `dep`, ...) for icon/grouping;
+`reason_code` is the specific one, for i18n lookup same as elsewhere.
+
+When no simulation is running for an object, `alerts` is `[]` — there is
+no "current run" to report on; history stays reachable via `GET /events`.
+
+### F4. `simulation_run_id` — every start (and reset) gets a fresh one
+
+`SimulationStatus` gained `simulation_run_id` (`null` after `reset()`,
+a fresh UUID-shaped string on every `start()` — never reused, even for
+the same object/scenario run twice in a row). `EventJournalEntry` gained
+the same field.
+
+**What this changes for you:**
+- `POST /simulation/reset` restores the static object state, zeroes
+  virtual time, clears current telemetry, and makes `.../alerts` return
+  `[]` again — but it **never deletes** the Event Journal's history.
+- `GET /events?simulation_run_id=<id>` (`id` from `GET /simulation/status`)
+  filters to one run; `GET /events?status=active` filters by lifecycle
+  state; both compose. **Default UX we recommend**: show the current
+  run's events by default (pass the current `simulation_run_id`), with an
+  explicit toggle/filter to browse previous runs' history (omit the
+  param, or pass an old id you've kept).
+
 ## Breaking changes from Phase B2 — update your client for these
 
 ### 1. `POST /api/v1/simulation/start` now requires `object_id`
@@ -32,14 +143,12 @@
 shape server-side; an old-style arbitrary dict will now be rejected
 (`422`) unless it happens to match the new required fields.
 
-### 4. `TimeSeriesPoint.ts` — pre-existing mislabel, now documented
+### 4. `TimeSeriesPoint.ts` — now actually fixed, not just documented
 
-This was never actually a Unix timestamp, in any phase — it has always
-been **simulated minutes from scenario start** (`ObjectRuntimeState.sim_time_minutes`
-at the time of that sample). The field's OpenAPI description previously
-said "Unix epoch seconds," which was wrong; it's corrected in the updated
-contract. If your charting code assumed epoch seconds, it needs to treat
-this as a relative minute offset instead.
+Superseded by **F1 above**: `ts` is now a genuine real-time-anchored
+value (`run_started_at_unix + simulation_minute*60`) and the old
+minute-offset value moved to the new `simulation_minute` field. See F1
+for the full shape and migration note.
 
 ### 5. `SimulationStatus` gained `auto_running`
 
@@ -65,6 +174,7 @@ simply ignored.
 | GET | `/simulation/optimization/plan` | Resource Optimization Engine's chosen plan |
 | GET | `/simulation/compare` | Strategy Comparison A/B/C — **slow, do not poll** (see below) |
 | POST | `/simulation/plan/virtual-execute` | Apply a shed set to a copy of the twin, see the result, nothing changes live |
+| 🔒 POST | `/events/{event_id}/acknowledge` | Operator action: active -> acknowledged (see F2 above) |
 
 ### `GET /simulation/forecast?horizon_minutes=10080`
 
@@ -204,8 +314,9 @@ the bundle.
 | `*_l` | liters |
 | `*_c` | °C |
 | `*_percent` | 0–100 |
-| `sim_time`, `sim_time_minutes`, `*_minutes`, `TimeSeriesPoint.ts` | simulated minutes from scenario start |
-| `real_time`, `compute_seconds` | wall-clock seconds |
+| `sim_time`, `sim_time_minutes`, `*_minutes`, `TimeSeriesPoint.simulation_minute` | simulated minutes from scenario start |
+| `TimeSeriesPoint.ts` | real UNIX seconds, anchored to the run's start — see F1 |
+| `real_time`, `compute_seconds`, `created_at` | wall-clock (real) seconds/timestamp |
 | `horizon_minutes`, `*.hours` in forecast metrics | the `hours` field is **hours**, everything else with "minutes" in its name is minutes — don't mix them up in the same screen |
 
 ## Still unimplemented / explicitly `null`-by-design

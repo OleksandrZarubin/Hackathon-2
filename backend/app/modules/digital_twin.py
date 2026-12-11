@@ -25,7 +25,10 @@ from __future__ import annotations
 
 import copy
 import random
+import time
+import uuid
 from dataclasses import dataclass
+from typing import Literal
 
 from ..models.common import Priority
 from ..models.object_config import DependencyKind, Equipment, ObjectConfig
@@ -62,14 +65,32 @@ class StepEvent:
     code: str
     severity: str
     params: dict[str, float | str | bool]
+    # Which ongoing condition this is about (e.g. "battery.low_reserve",
+    # "dep:dep-pump-power", or a fault type like "grid.outage") — the
+    # Event Journal (app/journal.py) uses this, not `code`, to find the
+    # earlier "raised" entry a later "resolved" one should close, since
+    # several different condition_keys can share the same code (e.g. two
+    # dependencies both declaring the same effect).
+    condition_key: str = ""
+    # "raised": a new condition started -> new journal entry, status=active.
+    # "resolved": an earlier "raised" entry's condition cleared -> that
+    #   SAME entry gets resolved_at filled (frontend feedback section 2);
+    #   no new entry is created.
+    # "instant": a one-off notice with no ongoing condition to track
+    #   (e.g. fault.unimplemented_type) -> created already resolved.
+    lifecycle: Literal["raised", "resolved", "instant"] = "instant"
 
 
 def _equipment_by_id(cfg: ObjectConfig) -> dict[str, Equipment]:
     return {e.id: e for e in cfg.equipment}
 
 
-def build_initial_state(cfg: ObjectConfig, scenario: Scenario, roles: ObjectRoles) -> ObjectRuntimeState:
-    state = ObjectRuntimeState(object_id=cfg.id, scenario_id=scenario.id)
+def build_initial_state(
+    cfg: ObjectConfig, scenario: Scenario, roles: ObjectRoles, run_id: str
+) -> ObjectRuntimeState:
+    state = ObjectRuntimeState(
+        object_id=cfg.id, scenario_id=scenario.id, run_id=run_id, run_started_at_unix=time.time()
+    )
     resources_by_id = {r.id: r for r in cfg.resources}
     equipment_by_id = _equipment_by_id(cfg)
 
@@ -158,11 +179,15 @@ def _fault_effects(active: list[ScenarioEvent]) -> _FaultEffects:
 class DigitalTwin:
     """Owns one object's runtime state across a running scenario."""
 
-    def __init__(self, cfg: ObjectConfig, scenario: Scenario) -> None:
+    def __init__(self, cfg: ObjectConfig, scenario: Scenario, *, run_id: str | None = None) -> None:
         self.cfg = cfg
         self.scenario = scenario
         self.roles = resolve_roles(cfg)
-        self.state = build_initial_state(cfg, scenario, self.roles)
+        # SimulationEngine.start() always passes an explicit run_id (one
+        # per start()/reset() lifecycle — frontend feedback section 4); a
+        # fallback is generated here only so direct construction (tests,
+        # ad-hoc scripts) still works without one.
+        self.state = build_initial_state(cfg, scenario, self.roles, run_id or str(uuid.uuid4()))
         self._equipment_by_id = _equipment_by_id(cfg)
         self._consumers_by_id = {c.id: c for c in cfg.consumers}
         self._prev_active_types: set[str] = set()
@@ -207,17 +232,22 @@ class DigitalTwin:
     def _emit_edge(
         self, events: list[StepEvent], key: str, is_true: bool, code: str, severity: str
     ) -> None:
-        """Append `code` only on the false->true transition of `key`.
+        """Append a "raised"/"resolved" pair of StepEvents on the
+        false->true / true->false transition of `key`.
 
-        Without this, a condition that stays true for many consecutive
-        steps (e.g. a multi-hour low battery) would flood the journal with
-        one event per step instead of one event per occurrence.
+        Without the transition-only firing, a condition that stays true
+        for many consecutive steps (e.g. a multi-hour low battery) would
+        flood the journal with one event per step instead of one entry
+        per occurrence; the "resolved" half is what lets the Event
+        Journal (app/journal.py) fill that same entry's resolved_at when
+        the condition actually clears, instead of a separate entry.
         """
         was_active = key in self._active_conditions
         if is_true and not was_active:
-            events.append(StepEvent(code=code, severity=severity, params={}))
+            events.append(StepEvent(code=code, severity=severity, params={}, condition_key=key, lifecycle="raised"))
             self._active_conditions.add(key)
         elif not is_true and was_active:
+            events.append(StepEvent(code=code, severity=severity, params={}, condition_key=key, lifecycle="resolved"))
             self._active_conditions.discard(key)
 
     def step(self, step_seconds: float) -> list[StepEvent]:
@@ -231,13 +261,18 @@ class DigitalTwin:
         newly_started = active_types - self._prev_active_types
         newly_ended = self._prev_active_types - active_types
         for t in newly_started:
-            events.append(StepEvent(code=f"{t}.started", severity="warning", params={}))
+            # condition_key=t (the bare fault type, e.g. "grid.outage")
+            # lets the "resolved" event below close the SAME journal
+            # entry instead of creating an unrelated second one.
+            events.append(StepEvent(code=t, severity="warning", params={}, condition_key=t, lifecycle="raised"))
         for t in newly_ended:
-            events.append(StepEvent(code=f"{t}.ended", severity="info", params={}))
+            events.append(StepEvent(code=t, severity="warning", params={}, condition_key=t, lifecycle="resolved"))
 
         faults = _fault_effects(active)
         for t in faults.unimplemented_types & newly_started:
-            events.append(StepEvent(code="fault.unimplemented_type", severity="info", params={"type": t}))
+            events.append(
+                StepEvent(code="fault.unimplemented_type", severity="info", params={"type": t}, lifecycle="instant")
+            )
 
         self._prev_active_types = active_types
 
@@ -486,8 +521,17 @@ class DigitalTwin:
         def _jitter(value: float) -> float:
             return value * (1.0 + self._rng.uniform(-0.003, 0.003))
 
+        # ts_minute: virtual minutes since this run started (frontend
+        # feedback section 1's `simulation_minute`). ts_unix: a real
+        # UNIX-style timestamp for that SAME virtual instant, anchored to
+        # when this run began (`run_started_at_unix`) — never the wall
+        # clock "now". created_at_unix: the actual wall-clock "now" this
+        # sample was recorded, kept separate for audit per the feedback;
+        # never used as the chart's time axis.
         sample: dict[str, float] = {
             "ts_minute": s.sim_time_minutes,
+            "ts_unix": s.run_started_at_unix + s.sim_time_minutes * 60.0,
+            "created_at_unix": time.time(),
             "voltage_v": _jitter(bus.voltage_v),
             "current_a": _jitter(bus.current_a),
             "load_power_kw": bus.requested_load_kw,

@@ -9,7 +9,6 @@ import logging
 from pathlib import Path
 
 from .models.api import (
-    AlertItem,
     ObjectDetail,
     ObjectSummary,
     ResourceState,
@@ -99,9 +98,6 @@ class ObjectRegistry:
         limit: int = 200,
     ) -> list[TimeSeriesChannel]:
         # Stub — returns empty; real data injected by simulator
-        return []
-
-    def get_alerts(self, object_id: str) -> list[AlertItem]:
         return []
 
 

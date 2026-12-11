@@ -4,13 +4,12 @@
  * Works with the current contract (no `kind` on ResourceState) and with the
  * proposed `kind` field. Resolution order for a resource's kind:
  *   1. `resource.kind` (proposed field, authoritative)
- *   2. quantity prefix of telemetry channels for that resource
- *   3. unit heuristic (marked `inferred`)
+ *   2. resource id / unit heuristic (marked `inferred`)
  * Anything else is "generic". Absence of a resource kind means the service
  * is NOT APPLICABLE to the object — it is never shown as healthy.
  */
 import type { EquipmentState, HealthStatus, ObjectDetail, ResourceKind, ResourceState, TimeSeriesChannel } from "../types/api";
-import { kindOfQuantity, latestValue } from "./quantities";
+import { latestValue } from "./quantities";
 import { worstStatus } from "./status";
 
 export interface ResolvedKind {
@@ -23,15 +22,12 @@ const TEMP_UNITS = new Set(["°c", "degc", "c"]);
 const VOLUME_UNITS = new Set(["l", "m³", "m3"]);
 const NET_UNITS = new Set(["mbps", "kbps", "gbps"]);
 
-export function resolveResourceKind(r: ResourceState, channels: readonly TimeSeriesChannel[] = []): ResolvedKind {
+export function resolveResourceKind(r: ResourceState): ResolvedKind {
   if (r.kind) return { kind: r.kind, inferred: false };
-  for (const c of channels) {
-    if (c.resource_id !== r.resource_id) continue;
-    const k = kindOfQuantity(c.quantity);
-    if (k) return { kind: k, inferred: true };
-  }
   const unit = r.unit.trim().toLowerCase();
   const id = r.resource_id.toLowerCase();
+  // Heating is measured in kW like electricity; the id is the only hint without `kind`.
+  if (/heat|thermal|boiler/.test(id)) return { kind: "heat", inferred: true };
   if (ELECTRIC_UNITS.has(unit)) return { kind: "electricity", inferred: true };
   if (TEMP_UNITS.has(unit)) return { kind: "heat", inferred: true };
   if (NET_UNITS.has(unit)) return { kind: "connectivity", inferred: true };
@@ -66,7 +62,7 @@ export interface ServiceView {
 export function resourcesByKind(detail: ObjectDetail): Map<ResourceKind, ResourceState[]> {
   const map = new Map<ResourceKind, ResourceState[]>();
   for (const r of detail.resources) {
-    const { kind } = resolveResourceKind(r, detail.timeseries);
+    const { kind } = resolveResourceKind(r);
     map.set(kind, [...(map.get(kind) ?? []), r]);
   }
   return map;
@@ -93,7 +89,7 @@ export interface EnergyReserve {
 
 /** Sum of battery-like storage; null when the object has none (not applicable). */
 export function energyReserve(detail: ObjectDetail): EnergyReserve | null {
-  const stores = detail.resources.filter((r) => isEnergyStorage(r, resolveResourceKind(r, detail.timeseries).kind));
+  const stores = detail.resources.filter((r) => isEnergyStorage(r, resolveResourceKind(r).kind));
   if (stores.length === 0) return null;
   const unit = stores[0].unit;
   const same = stores.filter((r) => r.unit === unit);
@@ -103,11 +99,12 @@ export function energyReserve(detail: ObjectDetail): EnergyReserve | null {
 }
 
 /**
- * Indoor temperature: the telemetry channel "heat.indoor_temperature" if
- * present, else a heat resource measured in °C. Null = not available.
+ * Indoor temperature: latest "indoor_temperature_c" telemetry (pass the
+ * timeseries endpoint's channels — B2 live detail has none), else a
+ * resource measured in °C. Null = not available.
  */
-export function indoorTemperature(detail: ObjectDetail): { value: number; unit: string; status: HealthStatus | null } | null {
-  const fromTelemetry = latestValue(detail.timeseries, "heat.indoor_temperature");
+export function indoorTemperature(detail: ObjectDetail, channels: readonly TimeSeriesChannel[] = detail.timeseries): { value: number; unit: string; status: HealthStatus | null } | null {
+  const fromTelemetry = latestValue(channels, "indoor_temperature_c");
   if (fromTelemetry) return { value: fromTelemetry.value, unit: fromTelemetry.unit, status: null };
   const r = detail.resources.find((x) => TEMP_UNITS.has(x.unit.trim().toLowerCase()));
   return r ? { value: r.level, unit: r.unit, status: r.status } : null;

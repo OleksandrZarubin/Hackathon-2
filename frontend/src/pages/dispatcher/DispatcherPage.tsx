@@ -5,6 +5,11 @@
  * Contract note: ObjectSummary carries only an alert count, so per-object
  * details are fetched too (allSettled: one failing object does not hide the
  * rest). An aggregated endpoint would reduce requests — see FRONTEND_NEXT.md.
+ *
+ * Backend B2: only the object of the active run has live state (marked in
+ * the table); `autonomy_hours` is null until B3 (sorted last, shown as
+ * unavailable); live detail has no alert list, so the summary's alert count
+ * is shown as "unclassified" when it exceeds the classified alerts.
  */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -26,6 +31,8 @@ interface Row {
   detail: ObjectDetail | null;
   alarms: number;
   warnings: number;
+  /** Alerts counted by the summary but not present in the detail's alert list. */
+  unclassified: number;
   maintenanceDue: number | null;
   overdue: number;
 }
@@ -38,11 +45,14 @@ async function loadRows(): Promise<Row[]> {
   return list.map((summary, i) => {
     const d = details[i].status === "fulfilled" ? details[i].value : null;
     const active = d?.alerts.filter((a) => !a.acknowledged) ?? [];
+    const alarms = active.filter((a) => a.severity === "critical").length;
+    const warnings = active.filter((a) => a.severity === "warning").length;
     return {
       summary,
       detail: d,
-      alarms: active.filter((a) => a.severity === "critical").length,
-      warnings: active.filter((a) => a.severity === "warning").length,
+      alarms,
+      warnings,
+      unclassified: Math.max(0, summary.alerts - alarms - warnings - active.filter((a) => a.severity === "info").length),
       maintenanceDue: d?.maintenance ? d.maintenance.length : null,
       overdue: d?.maintenance?.filter((m) => m.overdue).length ?? 0,
     };
@@ -54,6 +64,8 @@ export default function DispatcherPage() {
   const { lang, loc } = useLocalized();
   const navigate = useNavigate();
   const q = useApiQuery(loadRows, [], { pollMs: POLL.list });
+  const sim = useApiQuery(() => api.simulationStatus(), [], { pollMs: POLL.list });
+  const liveId = sim.data?.scenario_id ? sim.data.object_id : null;
 
   const [statusFilter, setStatusFilter] = useState<HealthStatus | "">("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -78,12 +90,14 @@ export default function DispatcherPage() {
         case "status":
           return healthRank(a.summary.status) - healthRank(b.summary.status);
         case "autonomy":
-          return a.summary.autonomy_hours.value - b.summary.autonomy_hours.value;
+          return (a.summary.autonomy_hours?.value ?? 0) - (b.summary.autonomy_hours?.value ?? 0);
         case "alarms":
-          return a.alarms * 100 + a.warnings - (b.alarms * 100 + b.warnings);
+          return a.alarms * 100 + a.warnings + a.unclassified - (b.alarms * 100 + b.warnings + b.unclassified);
       }
     };
-    return [...filtered].sort((a, b) => cmp(a, b) * sort.dir || loc(a.summary.name).localeCompare(loc(b.summary.name), lang));
+    // Unknown autonomy always sorts last, whatever the direction.
+    const unknownLast = (a: Row, b: Row) => (sort.key === "autonomy" ? Number(a.summary.autonomy_hours === null) - Number(b.summary.autonomy_hours === null) : 0);
+    return [...filtered].sort((a, b) => unknownLast(a, b) || cmp(a, b) * sort.dir || loc(a.summary.name).localeCompare(loc(b.summary.name), lang));
   }, [rows, statusFilter, categoryFilter, search, sort, loc, lang]);
 
   const totals = useMemo(
@@ -196,12 +210,13 @@ export default function DispatcherPage() {
                         <Link to={href} onClick={(e) => e.stopPropagation()}>
                           {loc(r.summary.name)}
                         </Link>
+                        {liveId === r.summary.id && <span className="live-chip">{t("dispatcher.liveSimulation")}</span>}
                       </th>
                       <td>{category(r.summary.category)}</td>
                       <td>
                         <StatusBadge status={r.summary.status} />
                       </td>
-                      <td>{formatHours(r.summary.autonomy_hours.value, lang, t)}</td>
+                      <td>{r.summary.autonomy_hours ? formatHours(r.summary.autonomy_hours.value, lang, t) : <span className="muted">{t("common.unavailable")}</span>}</td>
                       <td>
                         {r.detail ? (
                           <ul className="reserve-list">
@@ -220,6 +235,7 @@ export default function DispatcherPage() {
                       </td>
                       <td>
                         <AlertBadge count={r.alarms} severity="critical" /> <AlertBadge count={r.warnings} severity="warning" />
+                        {r.unclassified > 0 && <span className="small"> · {t("dispatcher.unclassified", { count: r.unclassified })}</span>}
                       </td>
                       <td>
                         {r.maintenanceDue === null ? (

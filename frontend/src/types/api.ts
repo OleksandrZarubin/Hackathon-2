@@ -35,7 +35,8 @@ export interface ObjectSummary {
   name: LocalizedText;
   category: string;
   status: HealthStatus;
-  autonomy_hours: Quantity;
+  /** null until the backend Autonomy Forecast Engine (B3) exists — never substitute a number. */
+  autonomy_hours: Quantity | null;
   alerts: number;
 }
 
@@ -66,11 +67,17 @@ export interface ResourceState {
 }
 
 export interface TimeSeriesPoint {
-  ts: number; // Unix epoch seconds
+  /**
+   * Contract: Unix epoch seconds. Backend B2 live telemetry sends SIMULATED
+   * MINUTES since scenario start instead (reported to Developer 1);
+   * `domain/telemetry.ts#timeBaseOf` tells the two apart.
+   */
+  ts: number;
   value: number;
 }
 
 export interface TimeSeriesChannel {
+  /** Backend B2: equals `quantity` (a telemetry key such as "voltage_v"), not a resource id. */
   resource_id: Slug;
   quantity: Code;
   unit: string;
@@ -83,7 +90,8 @@ export interface ObjectDetail {
   description: LocalizedText;
   category: string;
   status: HealthStatus;
-  autonomy_hours: Quantity;
+  /** null until the backend Autonomy Forecast Engine (B3) exists. */
+  autonomy_hours: Quantity | null;
   resources: ResourceState[];
   timeseries: TimeSeriesChannel[];
   alerts: AlertItem[];
@@ -171,13 +179,21 @@ export interface EventJournalEntry {
 // --- Demo Control Panel ---
 
 export interface SimulationStatus {
+  /** Object of the active run (one object at a time since B2). */
+  object_id: Slug | null;
   scenario_id: Slug | null;
   running: boolean;
   sim_time: number; // simulated minutes
   real_time: number; // wall-clock seconds
   speed_factor: number;
-  /** PROPOSED (not in contract): object the run is scoped to. */
-  object_id?: Slug | null;
+}
+
+/** Body of POST /api/v1/simulation/start (B2). */
+export interface StartSimulationRequest {
+  object_id: Slug;
+  scenario_id: Slug;
+  /** Default 1.0. B2: informational — the backend has no autoplay loop. */
+  speed_factor?: number;
 }
 
 export interface SavedPlan {
@@ -190,10 +206,11 @@ export interface SavedPlan {
 /**
  * Response bodies of simulation control endpoints.
  * frontend-local: openapi.json declares these as 200 without a schema;
- * shapes mirror the current backend skeleton.
+ * shapes mirror backend/app/api/simulation.py (B2).
  */
 export interface StartSimulationResponse {
   started: boolean;
+  object_id: Slug;
   scenario_id: Slug;
 }
 export interface StopSimulationResponse {
@@ -201,6 +218,7 @@ export interface StopSimulationResponse {
 }
 export interface StepSimulationResponse {
   sim_time: number;
+  running: boolean;
 }
 export interface ResetSimulationResponse {
   reset: boolean;

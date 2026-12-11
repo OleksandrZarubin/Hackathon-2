@@ -30,6 +30,7 @@ export default function AutonomyIndicator({ autonomy, size = "sm" }: Props) {
       <div className={`autonomy autonomy--${size} autonomy--unknown`}>
         <span className="autonomy__label">{t("autonomy.label")}</span>
         <span className="autonomy__value">{t("common.unavailable")}</span>
+        <span className="autonomy__source muted small">{t("autonomy.pendingReason")}</span>
       </div>
     );
   }

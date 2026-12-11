@@ -35,7 +35,7 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
 
   return {
     mode: "mock",
-    capabilities: { scenarioCatalog: true, speedControl: true, objectScopedSimulation: true },
+    capabilities: { scenarioCatalog: true, runtimeSpeed: true, autoAdvance: true },
 
     health: () => respond("/health", () => ({ status: "ok", version: "mock", ts: new Date(now()).toISOString() })),
 
@@ -65,13 +65,13 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
 
     listScenarios: () => respond("/api/v1/scenarios", scenarios),
     simulationStatus: () => respond("/api/v1/simulation/status", () => engine.status()),
-    startSimulation: (scenarioId, opts) =>
+    startSimulation: ({ object_id, scenario_id, speed_factor }) =>
       respond("/api/v1/simulation/start", () => {
-        engine.start(scenarioId, opts?.objectId);
-        return { started: true, scenario_id: scenarioId };
+        engine.start(scenario_id, object_id, speed_factor);
+        return { started: true, object_id, scenario_id };
       }),
     stopSimulation: () => respond("/api/v1/simulation/stop", () => (engine.stop(), { stopped: true })),
-    stepSimulation: () => respond("/api/v1/simulation/step", () => ({ sim_time: engine.step() })),
+    stepSimulation: () => respond("/api/v1/simulation/step", () => engine.step()),
     resetSimulation: () => respond("/api/v1/simulation/reset", () => (engine.reset(), { reset: true })),
     savePlan: (actions) => respond("/api/v1/simulation/plan/save", () => engine.savePlan(actions)),
 

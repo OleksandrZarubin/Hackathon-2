@@ -11,10 +11,7 @@
     },
     "category": "school",
     "status": "ok",
-    "autonomy_hours": {
-      "value": 28.5,
-      "unit": "h"
-    },
+    "autonomy_hours": null,
     "resources": [
       {
         "resource_id": "grid-ac",
@@ -355,35 +352,35 @@
       },
       "channels": [
         {
+          "key": "grid_power_kw",
           "resource_id": "grid-ac",
-          "quantity": "electricity.power",
           "unit": "kW",
           "source": "level",
           "zero_when_offline": true
         },
         {
+          "key": "solar_power_kw",
           "resource_id": "solar-dc",
-          "quantity": "electricity.power",
           "unit": "kW",
           "source": "level"
         },
         {
+          "key": "load_power_kw",
           "resource_id": "grid-ac",
-          "quantity": "electricity.load",
           "unit": "kW",
           "source": "fixed",
           "base": 34.0,
           "amplitude": 4.0
         },
         {
+          "key": "battery_soc_percent",
           "resource_id": "battery-dc",
-          "quantity": "electricity.soc",
           "unit": "%",
           "source": "percent"
         },
         {
+          "key": "voltage_v",
           "resource_id": "grid-ac",
-          "quantity": "electricity.voltage",
           "unit": "V",
           "source": "fixed",
           "base": 229.0,
@@ -391,8 +388,8 @@
           "zero_when_offline": true
         },
         {
+          "key": "current_a",
           "resource_id": "grid-ac",
-          "quantity": "electricity.current",
           "unit": "A",
           "source": "fixed",
           "base": 58.0,
@@ -400,24 +397,56 @@
           "zero_when_offline": true
         },
         {
+          "key": "water_remaining_l",
           "resource_id": "water-tank",
-          "quantity": "water.tank_level",
           "unit": "L",
           "source": "level"
         },
         {
+          "key": "fuel_remaining_l",
           "resource_id": "fuel-tank",
-          "quantity": "fuel.tank_level",
           "unit": "L",
           "source": "level"
         },
         {
+          "key": "indoor_temperature_c",
           "resource_id": "heat-system",
-          "quantity": "heat.indoor_temperature",
-          "unit": "°C",
+          "unit": "degC",
           "source": "fixed",
           "base": 20.5,
           "amplitude": 0.4
+        },
+        {
+          "key": "served_power_kw",
+          "resource_id": "grid-ac",
+          "unit": "kW",
+          "source": "fixed",
+          "base": 34.0,
+          "amplitude": 4.0
+        },
+        {
+          "key": "battery_power_kw",
+          "resource_id": "battery-dc",
+          "unit": "kW",
+          "source": "fixed",
+          "base": 0.0,
+          "amplitude": 3.0
+        },
+        {
+          "key": "battery_temperature_c",
+          "resource_id": "battery-dc",
+          "unit": "degC",
+          "source": "fixed",
+          "base": 24.0,
+          "amplitude": 0.8
+        },
+        {
+          "key": "outdoor_temperature_c",
+          "resource_id": "heat-system",
+          "unit": "degC",
+          "source": "fixed",
+          "base": 2.0,
+          "amplitude": 3.0
         }
       ]
     }
@@ -434,10 +463,7 @@
     },
     "category": "hospital",
     "status": "ok",
-    "autonomy_hours": {
-      "value": 12.0,
-      "unit": "h"
-    },
+    "autonomy_hours": null,
     "resources": [
       {
         "resource_id": "grid-ac",
@@ -699,29 +725,29 @@
       },
       "channels": [
         {
+          "key": "grid_power_kw",
           "resource_id": "grid-ac",
-          "quantity": "electricity.power",
           "unit": "kW",
           "source": "level",
           "zero_when_offline": true
         },
         {
+          "key": "load_power_kw",
           "resource_id": "grid-ac",
-          "quantity": "electricity.load",
           "unit": "kW",
           "source": "fixed",
           "base": 110.0,
           "amplitude": 8.0
         },
         {
+          "key": "battery_soc_percent",
           "resource_id": "battery-dc",
-          "quantity": "electricity.soc",
           "unit": "%",
           "source": "percent"
         },
         {
+          "key": "voltage_v",
           "resource_id": "grid-ac",
-          "quantity": "electricity.voltage",
           "unit": "V",
           "source": "fixed",
           "base": 231.0,
@@ -729,28 +755,28 @@
           "zero_when_offline": true
         },
         {
+          "key": "water_remaining_l",
           "resource_id": "water-tank",
-          "quantity": "water.tank_level",
           "unit": "L",
           "source": "level"
         },
         {
+          "key": "fuel_remaining_l",
           "resource_id": "fuel-tank",
-          "quantity": "fuel.tank_level",
           "unit": "L",
           "source": "level"
         },
         {
+          "key": "indoor_temperature_c",
           "resource_id": "heat-system",
-          "quantity": "heat.indoor_temperature",
-          "unit": "°C",
+          "unit": "degC",
           "source": "fixed",
           "base": 22.0,
           "amplitude": 0.3
         },
         {
+          "key": "connectivity_throughput_mbps",
           "resource_id": "uplink",
-          "quantity": "connectivity.throughput",
           "unit": "Mbps",
           "source": "level"
         }
@@ -769,10 +795,7 @@
     },
     "category": "shelter",
     "status": "ok",
-    "autonomy_hours": {
-      "value": 72.0,
-      "unit": "h"
-    },
+    "autonomy_hours": null,
     "resources": [
       {
         "resource_id": "water-reserve",
@@ -795,7 +818,7 @@
           "en": "Indoor Temperature",
           "uk": "Температура всередині"
         },
-        "unit": "°C",
+        "unit": "degC",
         "level": 17.5,
         "capacity": null,
         "reserve_level": null,
@@ -852,15 +875,15 @@
       },
       "channels": [
         {
+          "key": "water_remaining_l",
           "resource_id": "water-reserve",
-          "quantity": "water.tank_level",
           "unit": "L",
           "source": "level"
         },
         {
+          "key": "indoor_temperature_c",
           "resource_id": "indoor-temp",
-          "quantity": "heat.indoor_temperature",
-          "unit": "°C",
+          "unit": "degC",
           "source": "level"
         }
       ]
@@ -878,10 +901,7 @@
     },
     "category": "utility",
     "status": "ok",
-    "autonomy_hours": {
-      "value": 6.0,
-      "unit": "h"
-    },
+    "autonomy_hours": null,
     "resources": [
       {
         "resource_id": "grid-ac",
@@ -1033,15 +1053,15 @@
       },
       "channels": [
         {
+          "key": "grid_power_kw",
           "resource_id": "grid-ac",
-          "quantity": "electricity.power",
           "unit": "kW",
           "source": "level",
           "zero_when_offline": true
         },
         {
+          "key": "voltage_v",
           "resource_id": "grid-ac",
-          "quantity": "electricity.voltage",
           "unit": "V",
           "source": "fixed",
           "base": 228.0,
@@ -1049,8 +1069,8 @@
           "zero_when_offline": true
         },
         {
+          "key": "current_a",
           "resource_id": "grid-ac",
-          "quantity": "electricity.current",
           "unit": "A",
           "source": "fixed",
           "base": 80.0,
@@ -1058,14 +1078,15 @@
           "zero_when_offline": true
         },
         {
+          "key": "water_remaining_l",
           "resource_id": "reservoir",
-          "quantity": "water.tank_level",
-          "unit": "m³",
-          "source": "level"
+          "unit": "L",
+          "source": "level",
+          "scale": 1000
         },
         {
+          "key": "connectivity_availability_percent",
           "resource_id": "telemetry-link",
-          "quantity": "connectivity.availability",
           "unit": "%",
           "source": "level"
         }

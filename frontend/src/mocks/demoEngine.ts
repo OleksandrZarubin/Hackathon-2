@@ -10,6 +10,11 @@
  * (`speed_factor` simulated seconds per wall second) in 1-minute steps.
  * State is brought up to date lazily on every read, so the result does NOT
  * depend on how often the UI polls — reads never drive the simulation.
+ * (Backend B2 has no such autoplay: there, time moves only on POST /step.
+ * The adapter advertises the difference via `capabilities.autoAdvance`.)
+ *
+ * Mirrors the B2 contract: a run targets ONE object (the others keep their
+ * snapshot), telemetry uses B2 channel keys, autonomy_hours is null.
  */
 import type {
   AlertItem,
@@ -45,7 +50,6 @@ interface ObjState {
   alerts: AlertItem[];
   channels: TimeSeriesChannel[];
   status: HealthStatus;
-  autonomy: number;
   scenarioOutage: boolean;
   manualOutage: boolean;
   sag: boolean;
@@ -90,7 +94,7 @@ export class DemoEngine {
       name: o.base.name,
       category: o.base.category,
       status: o.status,
-      autonomy_hours: { value: o.autonomy, unit: "h" },
+      autonomy_hours: null, // B2: no forecast engine yet — never fabricate one
       alerts: o.alerts.filter((a) => !a.acknowledged).length,
     }));
   }
@@ -104,7 +108,7 @@ export class DemoEngine {
       description: o.base.description,
       category: o.base.category,
       status: o.status,
-      autonomy_hours: { value: o.autonomy, unit: "h" },
+      autonomy_hours: null,
       resources: o.resources,
       timeseries: o.channels,
       alerts: o.alerts,
@@ -122,15 +126,16 @@ export class DemoEngine {
 
   // ---- simulation control ----------------------------------------------
 
-  start(scenarioId: string, objectId?: string | null): void {
+  start(scenarioId: string, objectId: string, speedFactor?: number): void {
     if (!mockScenarios.some((s) => s.id === scenarioId)) throw new UnknownEntityError(scenarioId);
-    if (objectId) this.obj(objectId);
+    this.obj(objectId);
+    if (speedFactor !== undefined && !(speedFactor > 0)) throw new RangeError("speed_factor must be > 0");
     this.advance();
-    if (this.sim.scenario_id !== scenarioId || (objectId ?? null) !== (this.sim.object_id ?? null)) {
+    if (this.sim.scenario_id !== scenarioId || objectId !== this.sim.object_id) {
       this.resetState();
-      this.sim = { ...this.sim, scenario_id: scenarioId, object_id: objectId ?? null };
+      this.sim = { ...this.sim, scenario_id: scenarioId, object_id: objectId };
     }
-    this.sim = { ...this.sim, running: true };
+    this.sim = { ...this.sim, running: true, speed_factor: speedFactor ?? this.sim.speed_factor };
     this.runningSince = this.now();
     this.journal(null, "simulation.started", "info", { en: "Simulation started", uk: "Симуляцію запущено" }, { scenario_id: scenarioId });
   }
@@ -142,10 +147,11 @@ export class DemoEngine {
     this.runningSince = null;
   }
 
-  step(): number {
+  /** Like B2: one step, only while running. */
+  step(): { sim_time: number; running: boolean } {
     this.advance();
-    this.stepOnce();
-    return this.sim.sim_time;
+    if (this.sim.running) this.stepOnce();
+    return { sim_time: this.sim.sim_time, running: this.sim.running };
   }
 
   reset(): void {
@@ -226,9 +232,8 @@ export class DemoEngine {
           equipment: structuredClone(f.equipment ?? []),
           consumers: structuredClone(f.consumers ?? []),
           alerts: [],
-          channels: f.mock.channels.map((c) => ({ resource_id: c.resource_id, quantity: c.quantity, unit: c.unit, data: [] })),
+          channels: f.mock.channels.map((c) => ({ resource_id: c.key, quantity: c.key, unit: c.unit, data: [] })),
           status: "ok",
-          autonomy: f.autonomy_hours.value,
           scenarioOutage: false,
           manualOutage: false,
           sag: false,
@@ -274,8 +279,8 @@ export class DemoEngine {
     this.sim = { ...this.sim, sim_time: this.sim.sim_time + 1 };
     const m = this.sim.sim_time;
     for (const o of this.objects.values()) {
-      const inScope = !this.sim.object_id || this.sim.object_id === o.base.id;
-      const active = (type: string) => inScope && !!scenario?.mock_events.some((e) => e.type === type && m >= e.at_minute && m < e.at_minute + e.duration_minutes);
+      if (this.sim.object_id !== o.base.id) continue; // other objects keep their snapshot (as in B2)
+      const active = (type: string) => !!scenario?.mock_events.some((e) => e.type === type && m >= e.at_minute && m < e.at_minute + e.duration_minutes);
       o.scenarioOutage = active("grid.outage");
       o.sag = active("grid.voltage_sag");
       const outage = o.scenarioOutage || o.manualOutage;
@@ -302,10 +307,10 @@ export class DemoEngine {
   private channelValue(o: ObjState, spec: MockChannelSpec, level: number, minute: number): number {
     const r = o.resources.find((x) => x.resource_id === spec.resource_id);
     if (spec.zero_when_offline && r?.status === "offline") return 0;
-    if (spec.quantity === "electricity.voltage" && o.sag) return SAG_VOLTAGE;
-    if (spec.source === "level") return round(level);
+    if (spec.key === "voltage_v" && o.sag) return SAG_VOLTAGE;
+    if (spec.source === "level") return round(level * (spec.scale ?? 1));
     if (spec.source === "percent") return r?.capacity ? round((level / r.capacity) * 100, 1) : 0;
-    return round((spec.base ?? 0) + (spec.amplitude ?? 0) * wobble(minute, spec.quantity.length));
+    return round((spec.base ?? 0) + (spec.amplitude ?? 0) * wobble(minute, spec.key.length));
   }
 
   private sample(o: ObjState) {
@@ -357,12 +362,6 @@ export class DemoEngine {
     const rank: Record<HealthStatus, number> = { ok: 0, degraded: 1, offline: 1, critical: 2 };
     const worst = o.resources.reduce((w, r) => Math.max(w, rank[r.status]), 0);
     o.status = (["ok", "degraded", "critical"] as const)[worst];
-
-    // Demo estimate only — labelled as mock in the UI. Real forecast = backend B3.
-    const draining = o.resources.filter((r) => (drift[r.resource_id] ?? 0) < 0 && r.reserve_level != null);
-    o.autonomy = outage && draining.length
-      ? round(Math.min(...draining.map((r) => Math.max(0, r.level - (r.reserve_level ?? 0)) / -(drift[r.resource_id] ?? -1) / 60)), 1)
-      : o.base.autonomy_hours.value;
 
     if (emit) this.syncAlerts(o, outage);
   }

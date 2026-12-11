@@ -11,9 +11,9 @@
  * Every adapter implements `ApiAdapter`, so switching sources never changes
  * component code. Tests can inject an adapter with `setApiAdapter()`.
  */
-import type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, EventsQuery, PlanAction, StartOptions, TimeseriesQuery } from "./adapter";
+import type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
 import { createHttpAdapter } from "./adapters/httpAdapter";
-import type { CommunityStatus } from "../types/api";
+import type { CommunityStatus, StartSimulationRequest } from "../types/api";
 
 export const API_MODE_STORAGE_KEY = "seac-api-mode";
 
@@ -118,10 +118,7 @@ export const api = {
   listScenarios: () => read("scenarios", (a) => a.listScenarios()),
   simulationStatus: () => read("sim-status", (a) => a.simulationStatus()),
   // Mutations are never shared.
-  startSimulation: async (scenarioId: string, options?: StartOptions) => {
-    const a = await adapter();
-    return a.startSimulation(scenarioId, a.capabilities.objectScopedSimulation ? options : undefined);
-  },
+  startSimulation: async (request: StartSimulationRequest) => (await adapter()).startSimulation(request),
   stopSimulation: async () => (await adapter()).stopSimulation(),
   stepSimulation: async () => (await adapter()).stepSimulation(),
   resetSimulation: async () => (await adapter()).resetSimulation(),
@@ -139,5 +136,5 @@ export async function getCommunityStatus(): Promise<CommunityStatus> {
   };
 }
 
-export type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, DemoIncident, EventsQuery, PlanAction, StartOptions, TimeseriesQuery } from "./adapter";
+export type { ApiAdapter, ApiCapabilities, ApiMode, DemoControls, DemoIncident, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
 export { ApiError, errorMessageKey, isApiError } from "./errors";

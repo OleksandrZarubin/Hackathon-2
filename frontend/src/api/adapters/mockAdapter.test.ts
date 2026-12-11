@@ -16,7 +16,7 @@ describe("mock adapter", () => {
 
   it("advertises capabilities and demo controls", () => {
     const api = createMockAdapter();
-    expect(api.capabilities).toEqual({ scenarioCatalog: true, speedControl: true, objectScopedSimulation: true });
+    expect(api.capabilities).toEqual({ scenarioCatalog: true, runtimeSpeed: true, autoAdvance: true });
     expect(api.demo).toBeDefined();
   });
 
@@ -24,17 +24,18 @@ describe("mock adapter", () => {
     const api = createMockAdapter();
     await expect(api.getObject("nope")).rejects.toMatchObject({ kind: "not_found", status: 404 });
     await expect(api.getObjectAlerts("nope")).rejects.toBeInstanceOf(ApiError);
-    await expect(api.startSimulation("bogus")).rejects.toMatchObject({ kind: "not_found", status: 404 });
+    await expect(api.startSimulation({ object_id: "school-a1", scenario_id: "bogus" })).rejects.toMatchObject({ kind: "not_found", status: 404 });
+    await expect(api.startSimulation({ object_id: "nope", scenario_id: "normal-day" })).rejects.toMatchObject({ kind: "not_found", status: 404 });
     await expect(api.demo!.setSpeed(-1)).rejects.toMatchObject({ kind: "http", status: 422 });
   });
 
   it("filters timeseries by resource, since and limit", async () => {
     const api = createMockAdapter();
-    const ch = await api.getTimeseries("school-a1", { resource: "water-tank", limit: 5 });
+    const ch = await api.getTimeseries("school-a1", { resource: "water_remaining_l", limit: 5 });
     expect(ch).toHaveLength(1);
     expect(ch[0].data).toHaveLength(5);
     const last = ch[0].data.at(-1)!.ts;
-    const since = await api.getTimeseries("school-a1", { resource: "water-tank", since: last });
+    const since = await api.getTimeseries("school-a1", { resource: "water_remaining_l", since: last });
     expect(since[0].data).toHaveLength(1);
   });
 
@@ -60,11 +61,12 @@ describe("mock adapter", () => {
     let t = Date.UTC(2026, 11, 12);
     const api = createMockAdapter({ now: () => t });
     expect((await api.listScenarios()).map((s) => s.id)).toEqual(["normal-day", "voltage-sag", "extended-outage"]);
-    await api.startSimulation("extended-outage", { objectId: "school-a1" });
+    expect(await api.startSimulation({ object_id: "school-a1", scenario_id: "extended-outage", speed_factor: 60 })).toEqual({ started: true, object_id: "school-a1", scenario_id: "extended-outage" });
     t += 10_000;
     expect(await api.simulationStatus()).toMatchObject({ running: true, scenario_id: "extended-outage", object_id: "school-a1", sim_time: 10 });
+    expect(await api.stepSimulation()).toEqual({ sim_time: 11, running: true });
     await api.stopSimulation();
-    expect((await api.stepSimulation()).sim_time).toBe(11);
+    expect(await api.stepSimulation()).toEqual({ sim_time: 11, running: false });
     await api.resetSimulation();
     expect(await api.simulationStatus()).toMatchObject({ running: false, sim_time: 0, scenario_id: null });
   });

@@ -1,9 +1,10 @@
 /**
  * Object Analytics — one object in depth: resources, telemetry charts,
- * consumers, equipment, maintenance, alerts, and reserved slots for the
- * saving plan, strategy comparison and ML anomaly score.
+ * consumers, equipment, maintenance, alerts, forecast & optimization panels
+ * (pending backend B3/B4) and the ML anomaly score slot.
  *
- * Telemetry: GET /objects/{id}/timeseries (falls back to detail.timeseries).
+ * Telemetry: GET /objects/{id}/timeseries (B2: real history of the active
+ * run; empty for other objects), falling back to detail.timeseries.
  * Sections without data say so; nothing is fabricated.
  */
 import { useMemo } from "react";
@@ -15,6 +16,8 @@ import AutonomyIndicator from "../../components/AutonomyIndicator";
 import ConsumersTable from "../../components/ConsumersTable";
 import DataFreshness from "../../components/DataFreshness";
 import ObjectSelector from "../../components/ObjectSelector";
+import LiveStateNote from "../../components/LiveStateNote";
+import { LimitingResourceCard, OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, StrategyComparisonPanel } from "../../components/OptimizerPanels";
 import PlaceholderPanel from "../../components/PlaceholderPanel";
 import QueryState from "../../components/QueryState";
 import ResourceCard from "../../components/ResourceCard";
@@ -22,16 +25,20 @@ import StatusBadge from "../../components/StatusBadge";
 import TelemetryChart from "../../components/TelemetryChart";
 import { EmptyState } from "../../components/states";
 import { formatDateTime, formatNumber } from "../../domain/format";
-import { buildChartSections, channelKey, CHART_GROUPS, type ChartGroup, type ChartSection } from "../../domain/quantities";
+import type { OptimizerView } from "../../domain/optimizer";
+import { buildChartSections, CHART_GROUPS, timeBaseOf, withRequiredSections, type ChartGroup } from "../../domain/quantities";
 import { severityRank } from "../../domain/status";
 import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { rememberObject, SELECTED_OBJECT_KEY } from "../../hooks/useSelectedObject";
 import { useLocalized } from "../../i18n/localized";
-import type { LocalizedText, ObjectDetail, TimeSeriesChannel } from "../../types/api";
+import type { ObjectDetail, TimeSeriesChannel } from "../../types/api";
 
 /** Sections that are always shown (as "unavailable" when the object has no such data). */
-const REQUIRED_SECTIONS: ChartGroup[] = ["power", "battery", "water", "temperature", "fuel", "voltage", "current"];
-const TIMESERIES_LIMIT = 240;
+const REQUIRED_SECTIONS: ChartGroup[] = CHART_GROUPS.filter((g) => g !== "connectivity");
+/** Backend max is 1000 samples; 480 covers the 8 h extended-outage scenario at 1-minute steps. */
+const TIMESERIES_LIMIT = 480;
+/** No B3/B4 contract yet: every optimizer panel shows its pending state. Map FRONTEND_API_HANDOFF.md data here. */
+const OPTIMIZER: OptimizerView = {};
 
 function fallbackObjectId(): string | null {
   try {
@@ -74,6 +81,7 @@ export default function AnalyticsPage() {
         </QueryState>
       ) : (
         <QueryState loading={detail.loading} error={detail.error} hasData={detail.data !== null} onRetry={detail.refresh}>
+          <LiveStateNote objectId={objectId} />
           {detail.data && (
             <ObjectAnalytics
               detail={detail.data}
@@ -100,17 +108,9 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
   const { t } = useTranslation();
   const { lang, loc } = useLocalized();
 
-  const resourceNames = useMemo(() => Object.fromEntries(detail.resources.map((r) => [r.resource_id, r.name])) as Record<string, LocalizedText>, [detail.resources]);
-  // Slot per channel in API order: stable across polls, distinct within the object.
-  const colorSlots = useMemo(() => Object.fromEntries(channels.map((c, i) => [channelKey(c), i])) as Record<string, number>, [channels]);
 
-  const sections = useMemo(() => buildChartSections(channels), [channels]);
-  const shown = useMemo(() => {
-    const present = new Set(sections.map((s) => s.group));
-    const missing = REQUIRED_SECTIONS.filter((g) => !present.has(g)).map((g) => ({ group: g, unit: "", channels: [] }) as ChartSection);
-    const order = (g: ChartGroup) => (g === "other" ? CHART_GROUPS.length : CHART_GROUPS.indexOf(g));
-    return [...sections, ...missing].sort((a, b) => order(a.group) - order(b.group));
-  }, [sections]);
+  const shown = useMemo(() => withRequiredSections(buildChartSections(channels), REQUIRED_SECTIONS), [channels]);
+  const timeBase = timeBaseOf(channels);
 
   const alerts = [...detail.alerts].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 
@@ -137,7 +137,7 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
         ) : (
           <div className="card-grid">
             {detail.resources.map((r) => (
-              <ResourceCard key={r.resource_id} resource={r} channels={channels} />
+              <ResourceCard key={r.resource_id} resource={r} />
             ))}
           </div>
         )}
@@ -146,10 +146,11 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
       <section className="section" aria-labelledby="an-telemetry">
         <h3 id="an-telemetry">{t("analytics.telemetry")}</h3>
         {seriesError && channels.length === 0 ? <p className="muted">{t("charts.loadFailed")}</p> : null}
+        {timeBase === "simMinutes" && <p className="muted small">{t("charts.simTimeNote")}</p>}
         <div className="chart-grid">
           {shown.map((s) =>
             s.channels.length > 0 ? (
-              <TelemetryChart key={`${s.group}|${s.unit}`} title={t(`charts.group.${s.group}`)} section={s} resourceNames={resourceNames} colorSlots={colorSlots} />
+              <TelemetryChart key={`${s.group}|${s.unit}`} title={t(`charts.group.${s.group}`)} section={s} timeBase={timeBase} />
             ) : (
               <figure key={s.group} className="chart chart--empty">
                 <figcaption className="chart__title">{t(`charts.group.${s.group}`)}</figcaption>
@@ -228,9 +229,18 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError }: Analy
         )}
       </section>
 
+      <section className="section" aria-labelledby="an-optimizer">
+        <h3 id="an-optimizer">{t("optimizer.title")}</h3>
+        <div className="card-grid card-grid--wide">
+          <LimitingResourceCard items={OPTIMIZER.autonomy} />
+          <ResourceAutonomyPanel items={OPTIMIZER.autonomy} />
+          <OptimizationPlanPanel plan={OPTIMIZER.plan} recommendations={OPTIMIZER.recommendations} consumers={detail.consumers} />
+          <StrategyComparisonPanel strategies={OPTIMIZER.strategies} />
+          <PlanConfirmation plan={OPTIMIZER.plan} consumers={detail.consumers} />
+        </div>
+      </section>
+
       <div className="card-grid card-grid--wide">
-        <PlaceholderPanel title={t("placeholder.savingPlan.title")} reason={t("placeholder.savingPlan.reason")} />
-        <PlaceholderPanel title={t("placeholder.strategies.title")} reason={t("placeholder.strategies.reason")} />
         {typeof detail.anomaly_score === "number" ? (
           <section className="card" aria-label={t("placeholder.anomaly.title")}>
             <h3 className="card__title">{t("placeholder.anomaly.title")}</h3>

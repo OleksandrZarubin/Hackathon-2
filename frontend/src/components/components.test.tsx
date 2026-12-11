@@ -7,6 +7,8 @@ import ResourceLevelBar from "./ResourceLevelBar";
 import ServiceStatusCard from "./ServiceStatusCard";
 import StatusBadge from "./StatusBadge";
 import TelemetryChart from "./TelemetryChart";
+import { OptimizationPlanPanel, PlanConfirmation } from "./OptimizerPanels";
+import userEvent from "@testing-library/user-event";
 import { ErrorState } from "./states";
 import { ApiError } from "../api/errors";
 import { setApiAdapter } from "../api/client";
@@ -56,14 +58,55 @@ describe("shared components", () => {
     render(
       <TelemetryChart
         title="Напруга"
-        section={{ group: "voltage", unit: "V", channels: [{ resource_id: "grid", quantity: "electricity.voltage", unit: "V", data: [{ ts: 1_765_000_000, value: 229 }, { ts: 1_765_000_060, value: 231 }] }] }}
-        resourceNames={{ grid: { en: "Grid", uk: "Мережа" } }}
-        colorSlots={{ "grid|electricity.voltage": 0 }}
+        section={{ group: "voltage", unit: "V", channels: [{ resource_id: "voltage_v", quantity: "voltage_v", unit: "V", data: [{ ts: 1_765_000_000, value: 229 }, { ts: 1_765_000_060, value: 231 }] }] }}
+        timeBase="epoch"
       />,
     );
     expect(screen.getByRole("figure", { name: "Напруга" })).toBeInTheDocument();
     expect(screen.getByText("Показати таблицею")).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Мережа" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Напруга" })).toBeInTheDocument();
     expect(screen.getByText("231 В")).toBeInTheDocument();
+  });
+
+  it("TelemetryChart labels B2 series and uses simulated time", () => {
+    const data = (v: number) => [{ ts: 10, value: v }, { ts: 75, value: v + 1 }];
+    render(
+      <TelemetryChart
+        title="Температура"
+        section={{ group: "temperature", unit: "degC", channels: [{ resource_id: "indoor_temperature_c", quantity: "indoor_temperature_c", unit: "degC", data: data(20) }, { resource_id: "outdoor_temperature_c", quantity: "outdoor_temperature_c", unit: "degC", data: data(-3) }] }}
+        timeBase="simMinutes"
+      />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Симульований час" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "У приміщенні" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Надворі" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "01:15" })).toBeInTheDocument();
+  });
+
+  it("optimizer panels show pending states without data and never offer a critical shed", async () => {
+    const L = (s: string) => ({ en: s, uk: s });
+    const { rerender } = render(<OptimizationPlanPanel />);
+    expect(screen.getByText(/Очікує модуль оптимізації ресурсів/)).toBeInTheDocument();
+    rerender(
+      <OptimizationPlanPanel
+        plan={[{ consumerId: "icu", consumerName: L("ICU"), action: "shed", priorityRank: 1, priority: "critical" }, { consumerId: "gym", consumerName: L("Gym"), action: "shed", priorityRank: 2 }]}
+        consumers={[{ id: "icu", name: L("ICU"), priority: "critical", sheddable: false, demands: [] }]}
+      />,
+    );
+    expect(screen.getByText("Gym")).toBeInTheDocument();
+    expect(screen.queryByText("ICU")).not.toBeInTheDocument();
+    expect(screen.getByText(/критичних споживачів ніколи не відключають/)).toBeInTheDocument();
+  });
+
+  it("plan confirmation is disabled without a plan and only journals when confirmed", async () => {
+    const saved: unknown[] = [];
+    const base = createMockAdapter();
+    setApiAdapter({ ...base, savePlan: async (a) => (saved.push(a), base.savePlan(a)) });
+    const { rerender } = render(<PlanConfirmation />);
+    expect(screen.getByRole("button", { name: "Підтвердити план" })).toBeDisabled();
+    rerender(<PlanConfirmation plan={[{ consumerId: "gym", consumerName: { en: "Gym", uk: "Спортзал" }, action: "shed", priorityRank: 1 }]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Підтвердити план" }));
+    expect(await screen.findByText(/План збережено в журналі/)).toBeInTheDocument();
+    expect(saved).toEqual([[{ consumer_id: "gym", action: "shed", priority_rank: 1 }]]);
   });
 });

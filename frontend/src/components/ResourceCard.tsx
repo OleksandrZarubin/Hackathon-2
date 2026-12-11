@@ -1,22 +1,20 @@
 import { useTranslation } from "react-i18next";
 import { resolveResourceKind } from "../domain/resources";
 import { useLocalized } from "../i18n/localized";
-import type { ResourceState, TimeSeriesChannel } from "../types/api";
+import type { ResourceState } from "../types/api";
 import ResourceLevelBar from "./ResourceLevelBar";
 import StatusBadge from "./StatusBadge";
 
 interface Props {
   resource: ResourceState;
-  /** Telemetry channels, used to infer the kind when the API does not send it. */
-  channels?: readonly TimeSeriesChannel[];
 }
 
 const TREND_GLYPH = { rising: "↗", stable: "→", falling: "↘" } as const;
 
-export default function ResourceCard({ resource: r, channels = [] }: Props) {
+export default function ResourceCard({ resource: r }: Props) {
   const { t } = useTranslation();
   const { loc } = useLocalized();
-  const { kind, inferred } = resolveResourceKind(r, channels);
+  const { kind, inferred } = resolveResourceKind(r);
   const name = loc(r.name);
 
   return (

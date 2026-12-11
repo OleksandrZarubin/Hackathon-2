@@ -16,6 +16,7 @@ import type {
   ScenarioInfo,
   Severity,
   SimulationStatus,
+  StartSimulationRequest,
   StartSimulationResponse,
   StepSimulationResponse,
   StopSimulationResponse,
@@ -48,15 +49,13 @@ export type PlanAction = Record<string, unknown>;
 export interface ApiCapabilities {
   /** Scenario list comes from the API (false = built-in catalogue). */
   scenarioCatalog: boolean;
-  /** `speed_factor` can be changed at runtime. */
-  speedControl: boolean;
-  /** A run can be scoped to one object (`object_id`). */
-  objectScopedSimulation: boolean;
-}
-
-export interface StartOptions {
-  /** Only sent when `capabilities.objectScopedSimulation` is true. */
-  objectId?: string | null;
+  /** `speed_factor` can be changed while a run is active (start-time speed is always sent). */
+  runtimeSpeed: boolean;
+  /**
+   * Simulated time advances on its own while running. False for backend B2:
+   * time moves only on POST /simulation/step, i.e. when the operator steps.
+   */
+  autoAdvance: boolean;
 }
 
 export type DemoIncident = "grid_outage" | "connectivity_loss" | "water_supply_loss";
@@ -87,7 +86,7 @@ export interface ApiAdapter {
 
   listScenarios(): Promise<ScenarioInfo[]>;
   simulationStatus(): Promise<SimulationStatus>;
-  startSimulation(scenarioId: string, options?: StartOptions): Promise<StartSimulationResponse>;
+  startSimulation(request: StartSimulationRequest): Promise<StartSimulationResponse>;
   stopSimulation(): Promise<StopSimulationResponse>;
   stepSimulation(): Promise<StepSimulationResponse>;
   resetSimulation(): Promise<ResetSimulationResponse>;

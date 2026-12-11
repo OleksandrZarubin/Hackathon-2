@@ -24,8 +24,8 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const b = clock();
     const fast = new DemoEngine(a.now);
     const slow = new DemoEngine(b.now);
-    fast.start("extended-outage");
-    slow.start("extended-outage");
+    fast.start("extended-outage", "school-a1");
+    slow.start("extended-outage", "school-a1");
     for (let i = 0; i < 30; i++) {
       a.advance(1000);
       fast.status(); // polled every second
@@ -40,7 +40,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
     const before = e.getObject("school-a1").resources.find((r) => r.resource_id === "battery-dc")!.level;
-    e.start("extended-outage");
+    e.start("extended-outage", "school-a1");
     c.advance(60_000); // 60 simulated minutes (outage from minute 10)
     const school = e.getObject("school-a1");
     const grid = school.resources.find((r) => r.resource_id === "grid-ac")!;
@@ -52,41 +52,58 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     expect(school.alerts.map((a) => a.code)).toContain("grid.outage");
     expect(school.equipment?.find((x) => x.id === "elevator-1")?.status).toBe("offline");
     expect(school.consumers?.find((x) => x.id === "elevator")?.powered).toBe(false);
-    const voltage = school.timeseries.find((ch) => ch.quantity === "electricity.voltage")!;
+    const voltage = school.timeseries.find((ch) => ch.quantity === "voltage_v")!;
     expect(voltage.data.at(-1)!.value).toBe(0);
     expect(e.listEvents().some((ev) => ev.code === "grid.outage" && ev.object_id === "school-a1" && ev.resolved_at === null)).toBe(true);
   });
 
-  it("scopes a run to one object when object_id is given", () => {
+  it("simulates only the run's object; the others keep their snapshot (as in B2)", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
+    const schoolBefore = e.getObject("school-a1");
     e.start("extended-outage", "hospital-b2");
     c.advance(30_000);
     expect(e.getObject("hospital-b2").alerts.some((a) => a.code === "grid.outage")).toBe(true);
-    expect(e.getObject("school-a1").alerts).toEqual([]);
+    const school = e.getObject("school-a1");
+    expect(school.alerts).toEqual([]);
+    expect(school.resources).toEqual(schoolBefore.resources);
+    expect(school.timeseries).toEqual(schoolBefore.timeseries);
     expect(e.status().object_id).toBe("hospital-b2");
   });
 
-  it("pause stops time; step advances one minute; speed changes rate", () => {
+  it("mirrors the B2 shapes: telemetry keys, null autonomy", () => {
+    const e = new DemoEngine(clock().now);
+    const school = e.getObject("school-a1");
+    expect(school.autonomy_hours).toBeNull();
+    expect(e.listObjects().every((o) => o.autonomy_hours === null)).toBe(true);
+    const keys = school.timeseries.map((ch) => ch.quantity);
+    for (const k of ["voltage_v", "current_a", "load_power_kw", "served_power_kw", "grid_power_kw", "solar_power_kw", "battery_power_kw", "battery_soc_percent", "battery_temperature_c", "fuel_remaining_l", "water_remaining_l", "indoor_temperature_c", "outdoor_temperature_c"]) {
+      expect(keys).toContain(k);
+    }
+    expect(school.timeseries.every((ch) => ch.resource_id === ch.quantity)).toBe(true);
+  });
+
+  it("pause stops time; step works only while running (as in B2); speed changes rate", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
-    e.start("normal-day");
+    e.start("normal-day", "school-a1");
     c.advance(5000);
     e.stop();
     c.advance(60_000);
     expect(e.status()).toMatchObject({ running: false, sim_time: 5 });
-    expect(e.step()).toBe(6);
-    e.setSpeed(600);
-    e.start("normal-day");
+    expect(e.step()).toEqual({ sim_time: 5, running: false });
+    e.start("normal-day", "school-a1", 600);
+    expect(e.step()).toEqual({ sim_time: 6, running: true });
     c.advance(1000);
     expect(e.status().sim_time).toBe(16);
     expect(() => e.setSpeed(0)).toThrow(RangeError);
+    expect(() => e.start("normal-day", "school-a1", 0)).toThrow(RangeError);
   });
 
   it("auto-stops at the scenario duration", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
-    e.start("voltage-sag"); // 60 min
+    e.start("voltage-sag", "school-a1"); // 60 min
     c.advance(120_000);
     expect(e.status()).toMatchObject({ running: false, sim_time: 60 });
     expect(e.listEvents()[0].code).toBe("simulation.finished");
@@ -95,9 +112,9 @@ describe("DemoEngine (scripted mock, not physics)", () => {
   it("voltage sag shows in telemetry and resolves afterwards", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
-    e.start("voltage-sag"); // sag at minute 5 for 2 minutes
+    e.start("voltage-sag", "school-a1"); // sag at minute 5 for 2 minutes
     c.advance(6000);
-    const v = () => e.getObject("school-a1").timeseries.find((ch) => ch.quantity === "electricity.voltage")!.data.at(-1)!.value;
+    const v = () => e.getObject("school-a1").timeseries.find((ch) => ch.quantity === "voltage_v")!.data.at(-1)!.value;
     expect(v()).toBe(198);
     c.advance(5000);
     expect(v()).toBeGreaterThan(220);
@@ -126,7 +143,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
   it("savePlan only journals (safety rule 4)", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
-    e.start("normal-day");
+    e.start("normal-day", "school-a1");
     c.advance(3000);
     const before = { status: e.status(), obj: e.getObject("school-a1") };
     const plan = e.savePlan([{ consumer_id: "cafeteria", action: "shed" }]);
@@ -138,7 +155,7 @@ describe("DemoEngine (scripted mock, not physics)", () => {
   it("reset restores fixtures and resolves open events", () => {
     const c = clock();
     const e = new DemoEngine(c.now);
-    e.start("extended-outage");
+    e.start("extended-outage", "school-a1");
     c.advance(30_000);
     e.reset();
     expect(e.status()).toMatchObject({ running: false, sim_time: 0, scenario_id: null });
@@ -148,7 +165,8 @@ describe("DemoEngine (scripted mock, not physics)", () => {
 
   it("rejects unknown scenarios and objects", () => {
     const e = new DemoEngine(clock().now);
-    expect(() => e.start("bogus")).toThrow(UnknownEntityError);
+    expect(() => e.start("bogus", "school-a1")).toThrow(UnknownEntityError);
+    expect(() => e.start("normal-day", "nope")).toThrow(UnknownEntityError);
     expect(() => e.getObject("nope")).toThrow(UnknownEntityError);
   });
 });

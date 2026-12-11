@@ -25,13 +25,22 @@ describe("http adapter", () => {
   });
 
   it("POSTs JSON bodies for simulation control", async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse({ started: true, scenario_id: "normal-day" }));
+    const fetchImpl = vi.fn(async () => jsonResponse({ started: true, object_id: "school-a1", scenario_id: "normal-day" }));
     const api = createHttpAdapter({ baseUrl: "", fetchImpl });
-    await api.startSimulation("normal-day");
+    await api.startSimulation({ object_id: "school-a1", scenario_id: "normal-day", speed_factor: 60 });
+    await api.startSimulation({ object_id: "school-a1", scenario_id: "normal-day" });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/simulation/start");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ scenario_id: "normal-day" });
+    // B2 contract: object_id + scenario_id required, speed_factor optional.
+    expect(JSON.parse(String(init.body))).toEqual({ object_id: "school-a1", scenario_id: "normal-day", speed_factor: 60 });
+    const second = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(second[1].body))).toEqual({ object_id: "school-a1", scenario_id: "normal-day" });
+  });
+
+  it("reports B2 capabilities: speed only at start, no autoplay", () => {
+    const api = createHttpAdapter({ baseUrl: "", fetchImpl: vi.fn() });
+    expect(api.capabilities).toEqual({ scenarioCatalog: false, runtimeSpeed: false, autoAdvance: false });
   });
 
   it("maps 404, HTTP errors and network failures to ApiError kinds", async () => {

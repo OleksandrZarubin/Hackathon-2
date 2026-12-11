@@ -139,13 +139,15 @@ describe("Object Analytics", () => {
   it("renders resources, charts, consumers and honest placeholders", async () => {
     renderAt("/analytics/school-a1");
     expect(await screen.findByRole("heading", { level: 2, name: "Школа А1 — Шевченківський район" })).toBeInTheDocument();
-    for (const title of ["Споживання і генерація", "Заряд акумулятора", "Вода", "Температура в приміщенні", "Запас пального", "Напруга", "Струм"]) {
+    for (const title of ["Потужність навантаження: запит і забезпечення", "Потужність за джерелами", "Заряд акумулятора", "Температура акумулятора", "Запас води", "Запас палива", "Температура в приміщенні та надворі", "Напруга", "Струм"]) {
       expect(await screen.findByRole("figure", { name: title })).toBeInTheDocument();
     }
     expect(screen.getByRole("cell", { name: "Системи безпеки життя" })).toBeInTheDocument();
     expect(screen.getAllByText("Ніколи").length).toBeGreaterThan(0);
     expect(screen.getByRole("region", { name: "ML-оцінка аномалій" })).toHaveTextContent("Поки недоступно");
-    expect(screen.getByRole("region", { name: "План економії ресурсів" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "План оптимізації" })).toHaveTextContent("Очікує модуль оптимізації ресурсів на бекенді (B4).");
+    expect(screen.getByRole("region", { name: "Лімітуючий ресурс" })).toHaveTextContent("Поки недоступно");
+    expect(screen.getByRole("button", { name: "Підтвердити план" })).toBeDisabled();
   });
 
   it("shows unavailable sections for telemetry the object does not have", async () => {
@@ -207,13 +209,115 @@ describe("Demo Control Panel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Помилка сервера (500).");
   });
 
-  it("disables unsupported controls with the real backend adapter", async () => {
-    const base = createMockAdapter();
-    const http = createHttpAdapter({ baseUrl: "", fetchImpl: async () => new Response(JSON.stringify({ scenario_id: null, running: false, sim_time: 0, real_time: 0, speed_factor: 1 })) });
-    setApiAdapter({ ...http, listObjects: base.listObjects });
+  it("with the real backend: sends object_id + scenario_id + speed, explains manual stepping, hides mock controls", async () => {
+    const b2 = fakeB2Backend();
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: b2.fetch }));
     renderAt("/demo");
-    expect(await screen.findByText("API поки не підтримує зміну швидкості.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Швидкість")).toBeDisabled();
+    expect(await screen.findByText(/Симульований час рухається лише за вашою командою/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Крок" })).toBeDisabled();
     expect(screen.queryByRole("heading", { name: "Демо-керування (лише тестові дані)" })).not.toBeInTheDocument();
+    const start = screen.getByRole("button", { name: "Старт" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.selectOptions(screen.getByLabelText("Сценарій"), "extended-outage");
+    await userEvent.click(start);
+    expect(b2.posts.find((p) => p.path === "/api/v1/simulation/start")?.body).toEqual({ object_id: "school-a1", scenario_id: "extended-outage", speed_factor: 60 });
+    expect(await screen.findByText("Запущено")).toBeInTheDocument();
+    // Step × 10 = ten explicit POST /step calls; polling itself never posts.
+    await userEvent.selectOptions(screen.getByLabelText("Кроків за натискання"), "10");
+    await userEvent.click(screen.getByRole("button", { name: "Крок × 10" }));
+    await waitFor(() => expect(b2.posts.filter((p) => p.path === "/api/v1/simulation/step")).toHaveLength(10));
+    expect(await screen.findByText("00:10")).toBeInTheDocument();
   });
 });
+
+describe("Real backend B2 shapes (HTTP adapter against a fake B2 server)", () => {
+  it("Resident handles autonomy_hours=null and reads indoor temperature from telemetry", async () => {
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: fakeB2Backend({ running: true }).fetch }));
+    renderAt("/?object=school-a1");
+    expect(await screen.findByRole("heading", { level: 2, name: "Школа А1" })).toBeInTheDocument();
+    expect(await screen.findByText(/Бекенд ще не надає прогноз/)).toBeInTheDocument();
+    expect(await screen.findByText("19,5 °C")).toBeInTheDocument();
+    // A telemetry reading has no health threshold: no "OK" badge is implied.
+    expect(within(screen.getByRole("article", { name: "Температура в приміщенні" })).queryByText("Норма")).not.toBeInTheDocument();
+    expect(await screen.findByText("Почалося відключення зовнішньої мережі.")).toBeInTheDocument();
+    expect(screen.getByRole("note", { name: "" })).toHaveTextContent(/Жива симуляція/);
+  });
+
+  it("Dispatcher shows null autonomy as unavailable and marks the live object", async () => {
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: fakeB2Backend({ running: true }).fetch }));
+    renderAt("/dispatcher");
+    const row = (await screen.findByRole("link", { name: "Школа А1" })).closest("tr")!;
+    expect(within(row).getAllByRole("cell")[2]).toHaveTextContent("Недоступно"); // autonomy column
+    expect(await within(row).findByText("Жива симуляція")).toBeInTheDocument();
+    expect(within(row).getByText(/без класифікації: 1/)).toBeInTheDocument();
+  });
+
+  it("Analytics charts real B2 telemetry on a simulated-time axis", async () => {
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: fakeB2Backend({ running: true }).fetch }));
+    renderAt("/analytics/school-a1");
+    expect(await screen.findByRole("figure", { name: "Потужність за джерелами" })).toBeInTheDocument();
+    expect(screen.getByRole("figure", { name: "Напруга" })).toBeInTheDocument();
+    expect(screen.getByText("Вісь часу: симульований час від початку сценарію.")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Сонячна генерація" })).toBeInTheDocument();
+    // Keys the fake backend does not send stay "unavailable" — never invented.
+    const fuel = screen.getByText("Запас палива", { selector: "figcaption" }).closest("figure")!;
+    expect(fuel).toHaveTextContent("Для цього об'єкта немає телеметрії.");
+  });
+});
+
+/**
+ * Minimal fake of the backend B2 API (shapes from backend/app/models/api.py
+ * and app/modules/view.py): one object, autonomy_hours null, live detail
+ * without telemetry/alerts, timeseries keyed by telemetry key with
+ * SIMULATED-MINUTE timestamps, real journal events, no autoplay.
+ */
+function fakeB2Backend({ running = false }: { running?: boolean } = {}) {
+  const posts: { path: string; body: unknown }[] = [];
+  const state = { object_id: running ? "school-a1" : null, scenario_id: running ? "extended-outage" : null, running, sim_time: running ? 30 : 0, real_time: 0, speed_factor: 1 };
+  const L = (en: string, uk: string) => ({ en, uk });
+  const summary = { id: "school-a1", name: L("School A1", "Школа А1"), category: "school", status: "degraded", autonomy_hours: null, alerts: 1 };
+  const detail = {
+    ...summary,
+    description: L("Demo school", "Демо-школа"),
+    resources: [
+      { resource_id: "battery-dc", name: L("Battery", "Акумулятор"), unit: "kWh", level: 60, capacity: 100, status: "ok", trend: "falling" },
+      { resource_id: "heat-system", name: L("Heating", "Опалення"), unit: "kW", level: 40, capacity: 60, status: "ok", trend: "stable" },
+    ],
+    timeseries: [],
+    alerts: [],
+  };
+  const ch = (key: string, unit: string, v: number) => ({ resource_id: key, quantity: key, unit, data: [1, 2, 3].map((m) => ({ ts: m, value: v + m })) });
+  const series = [ch("grid_power_kw", "kW", 0), ch("solar_power_kw", "kW", 5), ch("voltage_v", "V", 228), ch("indoor_temperature_c", "degC", 16.5)];
+  const events = [{ id: "e1", object_id: "school-a1", code: "grid.outage.started", severity: "warning", message: L("External grid outage started.", "Почалося відключення зовнішньої мережі."), params: {}, raised_at: "2026-12-12T10:00:00Z", resolved_at: null, decision: null }];
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), "http://b2.test");
+    const path = url.pathname;
+    if (init?.method === "POST") {
+      const body = init.body ? JSON.parse(String(init.body)) : undefined;
+      posts.push({ path, body });
+      if (path.endsWith("/start")) {
+        Object.assign(state, { object_id: body.object_id, scenario_id: body.scenario_id, running: true, sim_time: 0, speed_factor: body.speed_factor ?? 1 });
+        return json({ started: true, object_id: body.object_id, scenario_id: body.scenario_id });
+      }
+      if (path.endsWith("/step")) {
+        if (state.running) state.sim_time += 1;
+        return json({ sim_time: state.sim_time, running: state.running });
+      }
+      if (path.endsWith("/stop")) return (state.running = false), json({ stopped: true });
+      return json({ reset: true });
+    }
+    if (path === "/api/v1/objects") return json([summary]);
+    if (path === "/api/v1/objects/school-a1") return json(detail);
+    if (path === "/api/v1/objects/school-a1/timeseries") {
+      const key = url.searchParams.get("resource");
+      const limit = Number(url.searchParams.get("limit") ?? 200);
+      return json(series.filter((c) => !key || c.quantity === key).map((c) => ({ ...c, data: c.data.slice(-limit) })));
+    }
+    if (path === "/api/v1/events") return json(events);
+    if (path === "/api/v1/simulation/status") return json(state);
+    return json({ detail: "Not Found" }, 404);
+  };
+  return { fetch, posts };
+}

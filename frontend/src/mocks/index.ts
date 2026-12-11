@@ -14,9 +14,13 @@ import scenariosJson from "./scenarios.json";
 
 /** How a telemetry channel's value is produced by the demo engine. */
 export interface MockChannelSpec {
+  /** Backend B2 telemetry key emitted as the channel's resource_id and quantity (e.g. "voltage_v"). */
+  key: string;
+  /** Resource whose level drives the value (and whose outage zeroes it). */
   resource_id: string;
-  quantity: string;
   unit: string;
+  /** Multiplier for level-based values (e.g. m³ resource → litres channel). */
+  scale?: number;
   /** level: resource level · percent: level/capacity×100 · fixed: base ± amplitude wobble */
   source: "level" | "percent" | "fixed";
   base?: number;

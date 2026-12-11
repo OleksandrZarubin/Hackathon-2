@@ -2,13 +2,18 @@
  * Resident Dashboard — public board for ONE selected object.
  * Shows only what the object actually has; missing subsystems are
  * "not applicable", unknown data is "unavailable" — never "OK".
- * Functional layout; visual design arrives in F5.
+ * Functional layout only: the designer owns the final look of this screen.
+ *
+ * Backend B2: indoor temperature comes from the timeseries endpoint (live
+ * detail carries no telemetry); live detail has no alert list, so recent
+ * warning/critical journal events for the object are shown as well.
  */
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import AlertBadge from "../../components/AlertBadge";
 import AutonomyIndicator from "../../components/AutonomyIndicator";
 import DataFreshness from "../../components/DataFreshness";
+import LiveStateNote from "../../components/LiveStateNote";
 import ObjectSelector from "../../components/ObjectSelector";
 import QueryState from "../../components/QueryState";
 import ServiceStatusCard from "../../components/ServiceStatusCard";
@@ -20,9 +25,10 @@ import { severityRank } from "../../domain/status";
 import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { useSelectedObject } from "../../hooks/useSelectedObject";
 import { useLocalized } from "../../i18n/localized";
-import type { ObjectDetail } from "../../types/api";
+import type { EventJournalEntry, ObjectDetail, TimeSeriesChannel } from "../../types/api";
 
 const SERVICES: ServiceId[] = ["water", "heat", "connectivity", "elevator"];
+const RECENT_EVENTS = 5;
 
 export default function ResidentPage() {
   const { t } = useTranslation();
@@ -30,6 +36,8 @@ export default function ResidentPage() {
   const list = useApiQuery(() => api.listObjects(), []);
   const { selectedId, select } = useSelectedObject(list.data);
   const detail = useApiQuery(() => api.getObject(selectedId ?? ""), [selectedId], { pollMs: POLL.live, enabled: !!selectedId });
+  const telemetry = useApiQuery(() => api.getTimeseries(selectedId ?? "", { resource: "indoor_temperature_c", limit: 1 }), [selectedId], { pollMs: POLL.live, enabled: !!selectedId });
+  const events = useApiQuery(() => api.listEvents({ object_id: selectedId ?? "", limit: 50 }), [selectedId], { pollMs: POLL.events, enabled: !!selectedId });
 
   return (
     <section className="page page--resident">
@@ -42,7 +50,8 @@ export default function ResidentPage() {
         <EmptyState title={t("resident.noObjects")} />
       ) : (
         <QueryState loading={detail.loading || list.loading} error={detail.error ?? list.error} hasData={detail.data !== null} onRetry={detail.refresh}>
-          {detail.data && <ResidentBoard detail={detail.data} lang={lang} loc={loc} />}
+          {selectedId && <LiveStateNote objectId={selectedId} />}
+          {detail.data && <ResidentBoard detail={detail.data} channels={telemetry.data ?? []} events={events.data} lang={lang} loc={loc} />}
           <DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale} pollMs={detail.pollMs} />
         </QueryState>
       )}
@@ -50,10 +59,20 @@ export default function ResidentPage() {
   );
 }
 
-function ResidentBoard({ detail, lang, loc }: { detail: ObjectDetail; lang: ReturnType<typeof useLocalized>["lang"]; loc: ReturnType<typeof useLocalized>["loc"] }) {
+interface BoardProps {
+  detail: ObjectDetail;
+  channels: TimeSeriesChannel[];
+  /** null while loading / unavailable. */
+  events: EventJournalEntry[] | null;
+  lang: ReturnType<typeof useLocalized>["lang"];
+  loc: ReturnType<typeof useLocalized>["loc"];
+}
+
+function ResidentBoard({ detail, channels, events, lang, loc }: BoardProps) {
   const { t } = useTranslation();
   const reserve = energyReserve(detail);
-  const temp = indoorTemperature(detail);
+  const temp = indoorTemperature(detail, [...channels, ...detail.timeseries]);
+  const recent = (events ?? []).filter((e) => e.severity !== "info").slice(0, RECENT_EVENTS);
   const important = detail.alerts.filter((a) => !a.acknowledged && a.severity !== "info").sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 
   return (
@@ -102,7 +121,7 @@ function ResidentBoard({ detail, lang, loc }: { detail: ObjectDetail; lang: Retu
         })}
         <ServiceStatusCard
           service="temperature"
-          status={temp ? (temp.status ?? "ok") : "unknown"}
+          status={temp ? temp.status : "unknown"}
           value={temp ? formatQuantity(temp.value, temp.unit, lang, t) : undefined}
         />
       </div>
@@ -119,6 +138,24 @@ function ResidentBoard({ detail, lang, loc }: { detail: ObjectDetail; lang: Retu
               <li key={a.id} className={`alert-list__item alert-list__item--${a.severity}`}>
                 <strong>{t(`common.severity.${a.severity}`)}</strong> {loc(a.message)}
                 <span className="muted small"> · {formatDateTime(a.raised_at, lang)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="section" aria-labelledby="resident-events">
+        <h3 id="resident-events">{t("resident.recentEvents")}</h3>
+        {events === null ? (
+          <p className="muted">{t("common.unavailable")}</p>
+        ) : recent.length === 0 ? (
+          <p className="muted">{t("resident.noRecentEvents")}</p>
+        ) : (
+          <ul className="alert-list">
+            {recent.map((e) => (
+              <li key={e.id} className={`alert-list__item alert-list__item--${e.severity}`}>
+                <strong>{t(`common.severity.${e.severity}`)}</strong> {loc(e.message)}
+                <span className="muted small"> · {formatDateTime(e.raised_at, lang)}</span>
               </li>
             ))}
           </ul>

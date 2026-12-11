@@ -1,27 +1,26 @@
 /**
  * TelemetryChart — Recharts line chart for one chart section
- * (channels sharing a quantity group and a unit → one y-axis, never two).
+ * (channels sharing a group and a unit → one y-axis, never two).
  *
- * - Series colour follows the channel (resource + quantity), so a series
- *   keeps its colour across polls and two quantities of one resource differ.
+ * - Series colours follow the palette order within the chart (validated
+ *   adjacent pairs). Channel order comes from the API and is stable across
+ *   polls, so a series keeps its colour.
+ * - X axis: wall-clock time (contract: epoch seconds) or simulated time
+ *   since scenario start (backend B2 sends simulated minutes).
  * - Legend only with ≥ 2 series; tooltip + crosshair; data table view.
  */
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatClock, formatNumber, formatQuantity, unitLabel } from "../domain/format";
-import { channelKey, quantityKey, type ChartSection } from "../domain/quantities";
+import { formatClock, formatNumber, formatQuantity, formatSimTime, unitLabel } from "../domain/format";
+import { channelKey, isTelemetryKey, type ChartSection, type TimeBase } from "../domain/quantities";
 import { useSeriesColors } from "../hooks/useSeriesColors";
 import { useLocalized } from "../i18n/localized";
-import type { LocalizedText } from "../types/api";
 
 interface Props {
   title: string;
   section: ChartSection;
-  /** resource_id → display name */
-  resourceNames: Record<string, LocalizedText>;
-  /** `${resource_id}|${quantity}` → stable colour slot (see channelKey) */
-  colorSlots: Record<string, number>;
+  timeBase: TimeBase;
   height?: number;
 }
 
@@ -29,29 +28,25 @@ type Row = { ts: number } & Record<string, number>;
 
 const TABLE_ROWS = 12;
 
-export default function TelemetryChart({ title, section, resourceNames, colorSlots, height = 220 }: Props) {
+export default function TelemetryChart({ title, section, timeBase, height = 220 }: Props) {
   const { t } = useTranslation();
-  const { lang, loc } = useLocalized();
+  const { lang } = useLocalized();
   const colors = useSeriesColors();
 
-  const series = useMemo(() => {
-    const multiQuantity = new Set(section.channels.map((c) => c.quantity)).size > 1;
-    return section.channels.map((c) => {
-      const qk = quantityKey(c.quantity);
-      const qLabel = qk ? t(`quantity.${qk}` as "quantity.electricity_power") : c.quantity;
-      const rName = loc(resourceNames[c.resource_id]) || c.resource_id;
-      return {
-        key: `${c.resource_id}|${c.quantity}`,
-        name: multiQuantity ? `${rName} · ${qLabel}` : rName,
-        slot: colorSlots[channelKey(c)] ?? 0,
-      };
-    });
-  }, [section, resourceNames, colorSlots, loc, t]);
+  const series = useMemo(
+    () =>
+      section.channels.map((c, slot) => {
+        const label = isTelemetryKey(c.quantity) ? t(`telemetry.${c.quantity}`) : c.quantity;
+        const name = c.resource_id === c.quantity ? label : `${c.resource_id} · ${label}`;
+        return { key: channelKey(c), name, slot };
+      }),
+    [section, t],
+  );
 
   const rows = useMemo(() => {
     const byTs = new Map<number, Row>();
     for (const c of section.channels) {
-      const key = `${c.resource_id}|${c.quantity}`;
+      const key = channelKey(c);
       for (const p of c.data) {
         const row = byTs.get(p.ts) ?? ({ ts: p.ts } as Row);
         row[key] = p.value;
@@ -63,6 +58,8 @@ export default function TelemetryChart({ title, section, resourceNames, colorSlo
 
   const unit = unitLabel(section.unit, t);
   const fmtValue = (v: number) => formatQuantity(v, section.unit, lang, t);
+  const fmtTick = (v: number) => (timeBase === "simMinutes" ? formatSimTime(v, t) : formatClock(v, lang, false));
+  const fmtTime = (v: number) => (timeBase === "simMinutes" ? t("charts.simTimeAt", { time: formatSimTime(v, t) }) : formatClock(v, lang));
 
   if (rows.length === 0) {
     return (
@@ -86,15 +83,15 @@ export default function TelemetryChart({ title, section, resourceNames, colorSlo
               dataKey="ts"
               type="number"
               domain={["dataMin", "dataMax"]}
-              scale="time"
-              tickFormatter={(v: number) => formatClock(v, lang, false)}
+              scale={timeBase === "epoch" ? "time" : "linear"}
+              tickFormatter={fmtTick}
               stroke={colors.axis}
               tick={{ fontSize: 12, fill: colors.text }}
               minTickGap={32}
             />
             <YAxis width={56} stroke={colors.axis} tick={{ fontSize: 12, fill: colors.text }} tickFormatter={(v: number) => formatNumber(v, lang)} />
             <Tooltip
-              labelFormatter={(v) => formatClock(Number(v), lang)}
+              labelFormatter={(v) => fmtTime(Number(v))}
               formatter={(v) => fmtValue(Number(v))}
               contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
             />
@@ -122,7 +119,7 @@ export default function TelemetryChart({ title, section, resourceNames, colorSlo
           <caption className="visually-hidden">{title}</caption>
           <thead>
             <tr>
-              <th scope="col">{t("charts.time")}</th>
+              <th scope="col">{timeBase === "simMinutes" ? t("charts.simTime") : t("charts.time")}</th>
               {series.map((s) => (
                 <th scope="col" key={s.key}>
                   {s.name}
@@ -133,7 +130,7 @@ export default function TelemetryChart({ title, section, resourceNames, colorSlo
           <tbody>
             {rows.slice(-TABLE_ROWS).map((r) => (
               <tr key={r.ts}>
-                <td>{formatClock(r.ts, lang)}</td>
+                <td>{timeBase === "simMinutes" ? formatSimTime(r.ts, t) : formatClock(r.ts, lang)}</td>
                 {series.map((s) => (
                   <td key={s.key}>{r[s.key] !== undefined ? fmtValue(r[s.key]) : t("common.notAvailable")}</td>
                 ))}

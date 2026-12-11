@@ -44,11 +44,11 @@ describe("request sharing", () => {
     expect(calls).toBe(2);
   });
 
-  it("does not forward object scope when the adapter lacks the capability", async () => {
+  it("passes the B2 start request through unchanged", async () => {
     const base = createMockAdapter();
     const seen: unknown[] = [];
-    setApiAdapter({ ...base, capabilities: { ...base.capabilities, objectScopedSimulation: false }, startSimulation: async (id, opts) => (seen.push(opts), base.startSimulation(id)) });
-    await api.startSimulation("normal-day", { objectId: "school-a1" });
-    expect(seen).toEqual([undefined]);
+    setApiAdapter({ ...base, startSimulation: async (req) => (seen.push(req), base.startSimulation(req)) });
+    await api.startSimulation({ object_id: "school-a1", scenario_id: "normal-day", speed_factor: 10 });
+    expect(seen).toEqual([{ object_id: "school-a1", scenario_id: "normal-day", speed_factor: 10 }]);
   });
 });

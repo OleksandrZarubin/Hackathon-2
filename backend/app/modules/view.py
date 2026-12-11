@@ -10,6 +10,7 @@ from __future__ import annotations
 from ..models.api import (
     ObjectDetail,
     ObjectSummary,
+    Quantity,
     ResourceState,
     TimeSeriesChannel,
     TimeSeriesPoint,
@@ -17,8 +18,25 @@ from ..models.api import (
 from ..models.object_config import ObjectConfig
 from ..status import classify_level, worst_status
 from .digital_twin import DigitalTwin
+from .forecast import forecast_autonomy
 
 _TREND_EPSILON = 1e-6
+
+# GET /objects and GET /objects/{id} are polled frequently (ADR-004), so
+# the embedded autonomy_hours uses a shorter horizon than the dedicated
+# /simulation/forecast endpoint's 7-day default — forecast_autonomy()
+# already caches per sim_time, so this only costs real compute once per
+# step, not once per poll, but a 7-day horizon's worst case is still more
+# than a polled endpoint should risk.
+_LIVE_VIEW_HORIZON_MINUTES = 48 * 60.0
+
+
+def _live_autonomy_hours(twin: DigitalTwin) -> Quantity | None:
+    trace = forecast_autonomy(twin, horizon_minutes=_LIVE_VIEW_HORIZON_MINUTES)
+    overall = trace.overall
+    if not overall.applicable or overall.hours is None:
+        return None
+    return Quantity(value=round(overall.hours, 2), unit="h")
 
 
 def _trend(resource_id: str, twin: DigitalTwin) -> str:
@@ -61,7 +79,7 @@ def build_live_summary(twin: DigitalTwin) -> ObjectSummary:
         name=cfg.name,
         category=cfg.category,
         status=worst_status([r.status for r in resources]),
-        autonomy_hours=None,
+        autonomy_hours=_live_autonomy_hours(twin),
         alerts=unserved_alerts,
     )
 
@@ -75,7 +93,7 @@ def build_live_detail(twin: DigitalTwin) -> ObjectDetail:
         description=cfg.description,
         category=cfg.category,
         status=worst_status([r.status for r in resources]),
-        autonomy_hours=None,
+        autonomy_hours=_live_autonomy_hours(twin),
         resources=resources,
         timeseries=[],
         alerts=[],

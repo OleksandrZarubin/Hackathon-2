@@ -50,5 +50,8 @@ class ScenarioRegistry:
     def list_ids(self) -> list[str]:
         return sorted(self._scenarios)
 
+    def list_scenarios(self) -> list[Scenario]:
+        return [self._scenarios[sid] for sid in sorted(self._scenarios)]
+
 
 scenario_registry = ScenarioRegistry()

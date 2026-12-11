@@ -14,6 +14,7 @@ from .api.objects import router as objects_router
 from .api.simulation import router as simulation_router
 from .registry import object_registry
 from .scenarios import scenario_registry
+from .simulator import sim_engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -22,7 +23,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     object_registry.load()
     scenario_registry.load()
+    sim_engine.ensure_auto_loop_started()
     yield
+    await sim_engine.shutdown()
 
 
 app = FastAPI(

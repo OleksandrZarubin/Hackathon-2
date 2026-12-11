@@ -118,3 +118,11 @@ class ObjectRuntimeState:
     resource_levels: dict[str, float] = field(default_factory=dict)
     prev_resource_levels: dict[str, float] = field(default_factory=dict)
     telemetry: list[dict[str, float]] = field(default_factory=list)
+    # Consumer ids a plan (optimizer.py/strategies.py) has proactively
+    # shed — never set by the live simulation itself. digital_twin.py
+    # treats these as zero-demand and never includes a critical consumer
+    # here regardless of what's passed in (S-2).
+    externally_shed: set[str] = field(default_factory=set)
+    # equipment_id -> is it powered/running this step (pump, elevator,
+    # generator, heat source, ...) — the "Service States" the API exposes.
+    service_availability: dict[str, bool] = field(default_factory=dict)

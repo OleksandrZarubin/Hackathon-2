@@ -63,14 +63,37 @@ Nine new modules under `backend/app/modules/`, each a pure function/class with n
 
 Tests: 40 → 73 (`tests/test_physics.py` for the pure physics functions, `tests/test_digital_twin.py` for scenario/determinism/independence/no-negative-stock integration checks, plus new API-level checks for live state, reset, and real telemetry history).
 
+## B3/B4 — Autonomy Forecast, Resource Optimization, Strategy Comparison, Auto-Advance — DONE
+
+| Module | What it does |
+|---|---|
+| `app/modules/forecast.py` | Autonomy Forecast Engine. `run_trace()` forks the active twin (`DigitalTwin.fork()` — fresh deep-copied state, fresh RNG) and steps it forward, tracking first-crossing times for power/water-reserve/water-availability/thermal/fuel; `connectivity` is always `applicable: false` (no model exists). `overall`/`limiting_factor` = min across the *service-loss* metrics (power, water-availability, thermal, fuel) — a low *reserve* is reported separately as an early warning, not counted (documented judgment call, see the module docstring). Hard-capped at `MAX_FORECAST_STEPS` regardless of horizon. Cached per `(sim_time, horizon_minutes)` on the twin itself. |
+| `app/modules/optimizer.py` | Resource Optimization Engine. `find_plan()` searches shed-subsets of sheddable, non-critical consumers (brute force up to 12 consumers — the demo fixture has 5, so this is exhaustive for it; beam search heuristic beyond that, explicitly never reported as a proven optimum), each scored by `forecast.run_trace()` on the same fork mechanism. Returns `feasible` / `partial_solution` / `infeasible` / `no_action_needed`, honestly — never claims success it didn't actually compute. |
+| `app/modules/strategies.py` | Strategy Comparison. A (no action) / B (fixed priority-order greedy shed) / C (`optimizer.find_plan()`) — all three run against independent forks of the *same* starting state/scenario/seed. See `docs/EXPERIMENT_RESULTS.md` for a real worked example (C sheds less than B's fixed rule while meeting the same target — a measured result, not asserted). |
+| `app/modules/digital_twin.py` (extended) | `ObjectRuntimeState.externally_shed` (+ `service_availability`) lets a fork be evaluated "as if" a shed plan were already applied, without touching the production step logic — S-2 (never shed a critical consumer) is enforced a second time here regardless of what a caller passes in. `DigitalTwin.fork()` is the one place a forecast/optimizer/strategy run is isolated from the live twin. |
+| `app/simulator.py` (rewritten) | Added `pause()`/`resume()`/`set_speed()` and a single persistent background auto-advance task (`ensure_auto_loop_started()`, created once at startup from `app.main`'s lifespan, cancelled cleanly on shutdown) — real-time stepping at `speed_factor` simulated-minutes-per-real-second. Manual `POST /simulation/step` and the auto-loop both call the same `step_and_journal()`, wrapped in an `asyncio.Lock`. |
+| `app/security.py` | `require_demo_token` — a no-op unless `SEAC_DEMO_TOKEN` is set server-side; a real 401 gate on every mutating `/simulation/*` endpoint once it is. Simple-on-purpose per the brief ("approach suitable for a local MVP"). |
+| `configs/scenarios/prolonged-outage.json` | A 72h outage against the **unmodified** `demo_school_a1` reserves — long enough to actually exhaust them (unlike `extended-outage`'s 8h, which the object already survives trivially). Built for, and used by, the Strategy Comparison experiment. |
+
+**API/contract changes** (full detail in `docs/FRONTEND_API_HANDOFF.md`):
+- `POST /simulation/start` unchanged in shape; `speed_factor` is now actually used once `/simulation/resume` is called.
+- New: `GET /simulation/scenarios`, `GET /simulation/runtime-state`, `GET /simulation/forecast`, `GET /simulation/optimization/plan`, `GET /simulation/compare`, `POST /simulation/plan/virtual-execute`, `POST /simulation/pause`, `POST /simulation/resume`, `POST /simulation/speed`.
+- `SimulationStatus` gained `auto_running`.
+- `ObjectSummary`/`ObjectDetail.autonomy_hours`: real value (48h live-view horizon) while a simulation is running and a deficit exists within that window; `null` otherwise — no longer unconditionally `null`.
+- `POST /simulation/plan/save`'s `actions` body is now `list[DynamicPlanAction]` (structured Pydantic), not `list[dict]` — **this is a breaking shape change**, flagged for the frontend.
+- `plan/save` now also appends a `plan.confirmed` entry to the Event Journal (fixes a latent gap vs. `docs/SAFETY_REQUIREMENTS.md` S-4, which always said this should happen).
+- `TimeSeriesPoint.ts`'s OpenAPI description was wrong since Phase 0 (said "Unix epoch seconds," always was simulated minutes) — corrected, not a behavior change, but worth knowing if frontend code assumed epoch seconds.
+
+Tests: 73 → 106 (`tests/test_forecast.py` — analytical correctness on a hand-computable fixture, limiting-resource identification, thermal/water-specific forecasts, no-infinite-computation, reserve-respected, independence-from-live-sim, caching; `tests/test_optimizer.py` — feasible/infeasible/no-action-needed, never-shed-critical; `tests/test_strategies.py` — reproducibility, C-no-worse-than-B; `tests/test_api.py` additions — auto-loop pause/resume, runtime-state, plan-confirmed journaling, virtual-execute's critical-consumer refusal, the demo-token gate).
+
 ## In Progress
 
-_Nothing — B2 complete. See `docs/BACKEND_NEXT.md` for the B3–B4 prompt (Autonomy Forecast & Resource Optimization)._
+_Nothing — B3/B4 complete. See `docs/BACKEND_NEXT.md` for the B5/B6 prompt (Rule-Based Anomaly Detector & Isolation Forest)._
 
-## Planned (B3+)
+## Planned (B5+)
 
-- [ ] Autonomy Forecast Engine (B3) — will replace the `autonomy_hours = null` above with a real estimate
-- [ ] Resource Optimization Engine (B4) — a real shedding *plan*, ahead of time, replacing B2's fixed priority-order allocation
-- [ ] Rule-Based Anomaly Detector (B5) — sensor normal_min/normal_max based, on top of the dependency/reserve events B2 already raises
-- [ ] Isolation Forest (B6) — the B2 telemetry (with seeded sensor noise) is meant to feed this
-- [ ] SQLite persistence for journal + timeseries (currently in-memory for both)
+- [ ] Rule-Based Anomaly Detector (B5) — sensor `normal_min`/`normal_max` based, on top of the dependency/reserve events already raised
+- [ ] Isolation Forest (B6) — the telemetry (with seeded sensor noise, Phase B2) is meant to feed this; ML output stays advisory-only (S-3) — see `docs/BACKEND_NEXT.md`
+- [ ] SQLite persistence for journal + timeseries (currently in-memory for both — a backend restart clears history)
+- [ ] Multi-stage/time-varying shedding schedules (B4's plan is a single "shed now, for the whole horizon" decision — documented simplification in `app/modules/optimizer.py`)
+- [ ] A connectivity physics subsystem, if a future object config actually uses `kind: connectivity` / `type: network_link` (currently always `applicable: false` in forecasts)

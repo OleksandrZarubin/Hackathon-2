@@ -2,10 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SEAC API",
-    "version": "0.1.0",
-    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1."
+    "version": "0.3.0",
+    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1. Phase B3/B4: Autonomy Forecast, Resource Optimization, Strategy Comparison, auto-advance simulation."
   },
   "servers": [{ "url": "http://localhost:8000", "description": "Local dev" }],
+  "security": [],
   "paths": {
     "/health": {
       "get": {
@@ -28,6 +29,7 @@
       "get": {
         "operationId": "list_objects",
         "summary": "List all community objects (Dispatcher Dashboard)",
+        "description": "Returns the live simulated summary (including a real autonomy_hours, Phase B3) for the object currently being simulated, if any; the static config snapshot for every other object.",
         "tags": ["objects"],
         "responses": {
           "200": {
@@ -45,6 +47,7 @@
       "get": {
         "operationId": "get_object",
         "summary": "Object detail with current resource states (Object Analytics)",
+        "description": "Live simulated values while a simulation is running for object_id; the static config snapshot otherwise.",
         "tags": ["objects"],
         "parameters": [
           { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } }
@@ -64,11 +67,12 @@
       "get": {
         "operationId": "get_timeseries",
         "summary": "Historical time series for one object",
+        "description": "`resource` here is a telemetry channel key (voltage_v, current_a, battery_soc_percent, ...), NOT an object_config resource id — one telemetry sample mixes several physical quantities per step. See docs/FRONTEND_API_HANDOFF.md for the full channel list.",
         "tags": ["objects"],
         "parameters": [
           { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } },
-          { "name": "resource", "in": "query", "schema": { "type": "string" } },
-          { "name": "since", "in": "query", "schema": { "type": "number" } },
+          { "name": "resource", "in": "query", "schema": { "type": "string" }, "description": "Telemetry channel key, e.g. 'battery_soc_percent'." },
+          { "name": "since", "in": "query", "schema": { "type": "number" }, "description": "Simulated minutes from scenario start." },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } }
         ],
         "responses": {
@@ -141,11 +145,28 @@
         }
       }
     },
+    "/api/v1/simulation/scenarios": {
+      "get": {
+        "operationId": "list_scenarios",
+        "summary": "List available scenarios (for the Demo Control Panel's scenario picker)",
+        "tags": ["simulation"],
+        "responses": {
+          "200": {
+            "description": "Scenario list",
+            "content": {
+              "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ScenarioSummary" } } }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/simulation/start": {
       "post": {
         "operationId": "start_simulation",
         "summary": "Start simulation for a chosen object + scenario",
+        "description": "Does NOT start the auto-advance loop — call POST /simulation/resume for that. Mutating endpoint: see security.",
         "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
         "requestBody": {
           "required": true,
           "content": {
@@ -156,7 +177,7 @@
                 "properties": {
                   "object_id": { "type": "string" },
                   "scenario_id": { "type": "string" },
-                  "speed_factor": { "type": "number", "default": 1.0, "description": "Simulation speed multiplier; informational for Phase B2 (no autoplay loop yet)." }
+                  "speed_factor": { "type": "number", "default": 1.0, "description": "Simulated minutes advanced per real second, used by the auto-advance loop once resumed." }
                 }
               }
             }
@@ -164,31 +185,164 @@
         },
         "responses": {
           "200": { "description": "Started" },
+          "401": { "description": "Missing/invalid X-Demo-Token (only if SEAC_DEMO_TOKEN is configured server-side)" },
           "404": { "description": "Unknown object_id or scenario_id" }
         }
       }
     },
     "/api/v1/simulation/stop": {
-      "post": { "operationId": "stop_simulation", "summary": "Stop simulation", "tags": ["simulation"],
-        "responses": { "200": { "description": "Stopped" } } }
+      "post": {
+        "operationId": "stop_simulation", "summary": "Stop (also stops the auto-advance loop)", "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "responses": { "200": { "description": "Stopped" } }
+      }
+    },
+    "/api/v1/simulation/pause": {
+      "post": {
+        "operationId": "pause_simulation", "summary": "Pause the auto-advance loop; keeps the twin/scenario loaded", "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "responses": { "200": { "description": "Paused" } }
+      }
+    },
+    "/api/v1/simulation/resume": {
+      "post": {
+        "operationId": "resume_simulation",
+        "summary": "Resume (or start, if never auto-advanced) the auto-advance loop for the existing simulation",
+        "description": "Does not create a new twin — call POST /simulation/start first.",
+        "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "responses": {
+          "200": { "description": "Resumed" },
+          "409": { "description": "No simulation has been started" }
+        }
+      }
+    },
+    "/api/v1/simulation/speed": {
+      "post": {
+        "operationId": "set_speed",
+        "summary": "Change the auto-advance loop's speed_factor live",
+        "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["speed_factor"], "properties": { "speed_factor": { "type": "number" } } } } }
+        },
+        "responses": {
+          "200": { "description": "Speed updated" },
+          "422": { "description": "speed_factor must be > 0" }
+        }
+      }
     },
     "/api/v1/simulation/step": {
-      "post": { "operationId": "step_simulation", "summary": "Advance one step", "tags": ["simulation"],
-        "responses": { "200": { "description": "Stepped" } } }
+      "post": {
+        "operationId": "step_simulation", "summary": "Advance one step manually (works regardless of auto-advance state)", "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "responses": { "200": { "description": "Stepped" } }
+      }
     },
     "/api/v1/simulation/reset": {
-      "post": { "operationId": "reset_simulation", "summary": "Reset simulation", "tags": ["simulation"],
-        "responses": { "200": { "description": "Reset" } } }
-    },
-    "/api/v1/simulation/plan/save": {
       "post": {
-        "operationId": "save_plan",
-        "summary": "Save operator plan to journal",
+        "operationId": "reset_simulation", "summary": "Discard the live twin and stop the auto-advance loop", "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "responses": { "200": { "description": "Reset" } }
+      }
+    },
+    "/api/v1/simulation/runtime-state": {
+      "get": {
+        "operationId": "runtime_state",
+        "summary": "Per-consumer served/unserved state and per-equipment service availability",
+        "tags": ["simulation"],
+        "responses": {
+          "200": { "description": "Runtime state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RuntimeStateResponse" } } } },
+          "409": { "description": "No simulation is currently active" }
+        }
+      }
+    },
+    "/api/v1/simulation/forecast": {
+      "get": {
+        "operationId": "autonomy_forecast",
+        "summary": "Autonomy Forecast Engine (Phase B3) — independent, non-mutating forward run of the active twin",
+        "description": "Never changes the live simulation, its history, RNG or the event journal. Cached per sim_time+horizon_minutes.",
+        "tags": ["simulation"],
+        "parameters": [
+          { "name": "horizon_minutes", "in": "query", "schema": { "type": "number", "default": 10080 }, "description": "Clamped server-side to <= 20160 (14 days)." }
+        ],
+        "responses": {
+          "200": { "description": "Forecast", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AutonomyForecastResponse" } } } },
+          "409": { "description": "No simulation is currently active" }
+        }
+      }
+    },
+    "/api/v1/simulation/optimization/plan": {
+      "get": {
+        "operationId": "optimization_plan",
+        "summary": "Resource Optimization Engine (Phase B4) — a load-shedding plan to extend critical-service autonomy",
+        "description": "status is one of feasible | partial_solution | infeasible | no_action_needed — never claims a proven global optimum (search_method=beam_search is a heuristic, reported as such).",
+        "tags": ["simulation"],
+        "parameters": [
+          { "name": "target_horizon_minutes", "in": "query", "required": true, "schema": { "type": "number" } },
+          { "name": "forecast_horizon_minutes", "in": "query", "schema": { "type": "number" }, "description": "Defaults to max(target_horizon_minutes, 24h)." }
+        ],
+        "responses": {
+          "200": { "description": "Plan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OptimizationPlanResponse" } } } },
+          "409": { "description": "No simulation is currently active" }
+        }
+      }
+    },
+    "/api/v1/simulation/compare": {
+      "get": {
+        "operationId": "compare_strategies",
+        "summary": "Strategy Comparison (Phase B4) — A (no action) vs B (simple priority shedding) vs C (optimizer)",
+        "description": "Expensive — a brute-force/beam search over shed-subsets, each evaluated by a full forward simulation. Expect several seconds for the demo fixture's scale; not meant to be polled.",
+        "tags": ["simulation"],
+        "parameters": [
+          { "name": "target_horizon_minutes", "in": "query", "required": true, "schema": { "type": "number" } },
+          { "name": "forecast_horizon_minutes", "in": "query", "schema": { "type": "number" } }
+        ],
+        "responses": {
+          "200": { "description": "Comparison", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StrategyComparisonResponse" } } } },
+          "409": { "description": "No simulation is currently active" }
+        }
+      }
+    },
+    "/api/v1/simulation/plan/virtual-execute": {
+      "post": {
+        "operationId": "virtual_execute",
+        "summary": "Apply a shed set to a COPY of the live twin and report the result",
+        "description": "Never touches the live twin, its history, or the event journal — see docs/FRONTEND_API_HANDOFF.md.",
         "tags": ["simulation"],
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": { "schema": { "type": "array", "items": { "type": "object" } } }
+            "application/json": {
+              "schema": {
+                "type": "object", "required": ["shed_consumer_ids"],
+                "properties": {
+                  "shed_consumer_ids": { "type": "array", "items": { "type": "string" } },
+                  "horizon_minutes": { "type": ["number", "null"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VirtualExecutionResponse" } } } },
+          "409": { "description": "No simulation is currently active" },
+          "422": { "description": "shed_consumer_ids included a critical consumer — refused (S-2)" }
+        }
+      }
+    },
+    "/api/v1/simulation/plan/save": {
+      "post": {
+        "operationId": "save_plan",
+        "summary": "Confirm a plan — journaling only, never changes simulator state (S-4)",
+        "description": "actions is now a list of DynamicPlanAction (was list[object] in Phase B2) — see docs/FRONTEND_API_HANDOFF.md for the breaking-change note. Also appends a plan.confirmed entry to the Event Journal.",
+        "tags": ["simulation"],
+        "security": [{ "demoToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/DynamicPlanAction" } } }
           }
         },
         "responses": {
@@ -201,6 +355,14 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "demoToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Demo-Token",
+        "description": "Simple MVP gate (app/security.py). A no-op unless the server has SEAC_DEMO_TOKEN set — see docs/FRONTEND_API_HANDOFF.md."
+      }
+    },
     "schemas": {
       "HealthResponse": {
         "type": "object",
@@ -236,7 +398,7 @@
           "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
           "autonomy_hours": {
             "oneOf": [{ "$ref": "#/components/schemas/Quantity" }, { "type": "null" }],
-            "description": "null until the Autonomy Forecast Engine (Phase B3) exists. Was a fake constant 24h in Phase B1 — now explicitly absent instead of invented."
+            "description": "Phase B3: a real computed value (48h live-view horizon) while a simulation is running and the object faces an actual deficit within that horizon; null if horizon_exceeded, not applicable, or no simulation is running. Never a fabricated placeholder."
           },
           "alerts": { "type": "integer" }
         }
@@ -271,7 +433,7 @@
         "type": "object",
         "required": ["ts", "value"],
         "properties": {
-          "ts": { "type": "number", "description": "Unix epoch seconds" },
+          "ts": { "type": "number", "description": "Simulated minutes from scenario start (NOT unix epoch, despite the field name — see docs/FRONTEND_API_HANDOFF.md)." },
           "value": { "type": "number" }
         }
       },
@@ -279,7 +441,7 @@
         "type": "object",
         "required": ["resource_id", "quantity", "unit", "data"],
         "properties": {
-          "resource_id": { "type": "string" },
+          "resource_id": { "type": "string", "description": "A telemetry channel key (e.g. 'battery_soc_percent'), not necessarily an object_config resource id." },
           "quantity": { "type": "string" },
           "unit": { "type": "string" },
           "data": { "type": "array", "items": { "$ref": "#/components/schemas/TimeSeriesPoint" } }
@@ -296,7 +458,7 @@
           "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
           "autonomy_hours": {
             "oneOf": [{ "$ref": "#/components/schemas/Quantity" }, { "type": "null" }],
-            "description": "null until the Autonomy Forecast Engine (Phase B3) exists."
+            "description": "Same semantics as ObjectSummary.autonomy_hours."
           },
           "resources": { "type": "array", "items": { "$ref": "#/components/schemas/ResourceState" } },
           "timeseries": { "type": "array", "items": { "$ref": "#/components/schemas/TimeSeriesChannel" } },
@@ -320,14 +482,160 @@
       },
       "SimulationStatus": {
         "type": "object",
-        "required": ["running", "sim_time", "real_time", "speed_factor"],
+        "required": ["running", "auto_running", "sim_time", "real_time", "speed_factor"],
         "properties": {
           "object_id": { "type": ["string", "null"] },
           "scenario_id": { "type": ["string", "null"] },
-          "running": { "type": "boolean" },
+          "running": { "type": "boolean", "description": "Scenario loaded and not finished/reset/stopped." },
+          "auto_running": { "type": "boolean", "description": "New in Phase B4 — whether the background auto-advance loop is currently stepping." },
           "sim_time": { "type": "number" },
           "real_time": { "type": "number" },
-          "speed_factor": { "type": "number" }
+          "speed_factor": { "type": "number", "description": "Simulated minutes advanced per real second while auto_running (Phase B4 — now actually enforced, was informational in B2)." }
+        }
+      },
+      "ScenarioSummary": {
+        "type": "object",
+        "required": ["id", "name", "description", "duration_minutes", "step_seconds"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "$ref": "#/components/schemas/LocalizedText" },
+          "description": { "$ref": "#/components/schemas/LocalizedText" },
+          "duration_minutes": { "type": "integer" },
+          "step_seconds": { "type": "integer" }
+        }
+      },
+      "ResourceAutonomy": {
+        "type": "object",
+        "required": ["applicable", "horizon_exceeded"],
+        "properties": {
+          "applicable": { "type": "boolean", "description": "false = the object has no such subsystem at all." },
+          "hours": { "type": ["number", "null"], "description": "null if not applicable or horizon_exceeded." },
+          "horizon_exceeded": { "type": "boolean" }
+        }
+      },
+      "ForecastMetrics": {
+        "type": "object",
+        "required": [
+          "horizon_minutes", "steps_run", "power", "water_reserve", "water_availability", "thermal", "fuel",
+          "connectivity", "overall", "unserved_critical_kwh", "unserved_noncritical_kwh",
+          "shed_consumer_count", "switch_count", "compute_seconds"
+        ],
+        "properties": {
+          "horizon_minutes": { "type": "number" },
+          "steps_run": { "type": "integer" },
+          "power": { "$ref": "#/components/schemas/ResourceAutonomy" },
+          "water_reserve": { "$ref": "#/components/schemas/ResourceAutonomy", "description": "Early warning (reserve_level), NOT counted toward overall." },
+          "water_availability": { "$ref": "#/components/schemas/ResourceAutonomy" },
+          "thermal": { "$ref": "#/components/schemas/ResourceAutonomy" },
+          "fuel": { "$ref": "#/components/schemas/ResourceAutonomy" },
+          "connectivity": { "$ref": "#/components/schemas/ResourceAutonomy", "description": "Always applicable=false — no connectivity physics model exists yet." },
+          "overall": { "$ref": "#/components/schemas/ResourceAutonomy", "description": "min(power, water_availability, thermal, fuel)." },
+          "limiting_factor": { "type": ["string", "null"], "enum": ["power", "water_availability", "thermal", "fuel", null] },
+          "unserved_critical_kwh": { "type": "number" },
+          "unserved_noncritical_kwh": { "type": "number" },
+          "min_indoor_temp_c": { "type": ["number", "null"] },
+          "final_battery_energy_kwh": { "type": ["number", "null"] },
+          "final_water_volume_l": { "type": ["number", "null"] },
+          "final_fuel_l": { "type": ["number", "null"] },
+          "shed_consumer_count": { "type": "integer" },
+          "switch_count": { "type": "integer", "description": "Served/unserved flips across all consumers over the run." },
+          "compute_seconds": { "type": "number" }
+        }
+      },
+      "AutonomyForecastResponse": {
+        "type": "object",
+        "required": ["object_id", "scenario_id", "computed_at_sim_time", "metrics"],
+        "properties": {
+          "object_id": { "type": "string" },
+          "scenario_id": { "type": "string" },
+          "computed_at_sim_time": { "type": "number" },
+          "metrics": { "$ref": "#/components/schemas/ForecastMetrics" }
+        }
+      },
+      "ConsumerStateInfo": {
+        "type": "object",
+        "required": ["consumer_id", "name", "priority", "sheddable", "served"],
+        "properties": {
+          "consumer_id": { "type": "string" },
+          "name": { "$ref": "#/components/schemas/LocalizedText" },
+          "priority": { "type": "string", "enum": ["critical", "important", "normal", "deferrable"] },
+          "sheddable": { "type": "boolean" },
+          "served": { "type": "boolean" },
+          "unserved_reason": { "type": ["string", "null"] }
+        }
+      },
+      "RuntimeStateResponse": {
+        "type": "object",
+        "required": ["object_id", "scenario_id", "sim_time_minutes", "consumers", "services"],
+        "properties": {
+          "object_id": { "type": "string" },
+          "scenario_id": { "type": "string" },
+          "sim_time_minutes": { "type": "number" },
+          "consumers": { "type": "array", "items": { "$ref": "#/components/schemas/ConsumerStateInfo" } },
+          "services": { "type": "object", "additionalProperties": { "type": "boolean" }, "description": "equipment_id -> is it powered/running this step." }
+        }
+      },
+      "DynamicPlanAction": {
+        "type": "object",
+        "required": [
+          "consumer_id", "action", "planned_sim_time", "priority", "reason_code",
+          "estimated_power_saving_kw", "estimated_resource_effect"
+        ],
+        "properties": {
+          "consumer_id": { "type": "string" },
+          "action": { "type": "string", "enum": ["shed", "restore"] },
+          "planned_sim_time": { "type": "number", "description": "Simulated minutes from scenario start." },
+          "priority": { "type": "string", "enum": ["critical", "important", "normal", "deferrable"] },
+          "reason_code": { "type": "string", "description": "Structured code for frontend i18n (en/uk) — never pre-rendered text." },
+          "reason_params": { "type": "object" },
+          "estimated_power_saving_kw": { "type": "number" },
+          "estimated_resource_effect": { "type": "string" },
+          "safety_constraints": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "OptimizationPlanResponse": {
+        "type": "object",
+        "required": ["object_id", "scenario_id", "status", "target_horizon_minutes", "search_method", "candidates_evaluated", "compute_seconds", "actions", "resulting_metrics"],
+        "properties": {
+          "object_id": { "type": "string" },
+          "scenario_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["feasible", "partial_solution", "infeasible", "no_action_needed"] },
+          "target_horizon_minutes": { "type": "number" },
+          "search_method": { "type": "string", "enum": ["brute_force", "beam_search"] },
+          "candidates_evaluated": { "type": "integer" },
+          "compute_seconds": { "type": "number" },
+          "actions": { "type": "array", "items": { "$ref": "#/components/schemas/DynamicPlanAction" } },
+          "resulting_metrics": { "$ref": "#/components/schemas/ForecastMetrics" }
+        }
+      },
+      "StrategyOutcome": {
+        "type": "object",
+        "required": ["strategy", "shed_consumer_ids", "metrics"],
+        "properties": {
+          "strategy": { "type": "string", "enum": ["A", "B", "C"] },
+          "shed_consumer_ids": { "type": "array", "items": { "type": "string" } },
+          "metrics": { "$ref": "#/components/schemas/ForecastMetrics" }
+        }
+      },
+      "StrategyComparisonResponse": {
+        "type": "object",
+        "required": ["object_id", "scenario_id", "target_horizon_minutes", "forecast_horizon_minutes", "outcomes"],
+        "properties": {
+          "object_id": { "type": "string" },
+          "scenario_id": { "type": "string" },
+          "target_horizon_minutes": { "type": "number" },
+          "forecast_horizon_minutes": { "type": "number" },
+          "outcomes": { "type": "array", "items": { "$ref": "#/components/schemas/StrategyOutcome" } }
+        }
+      },
+      "VirtualExecutionResponse": {
+        "type": "object",
+        "required": ["object_id", "scenario_id", "shed_consumer_ids", "metrics"],
+        "properties": {
+          "object_id": { "type": "string" },
+          "scenario_id": { "type": "string" },
+          "shed_consumer_ids": { "type": "array", "items": { "type": "string" } },
+          "metrics": { "$ref": "#/components/schemas/ForecastMetrics" }
         }
       },
       "SavedPlan": {
@@ -337,7 +645,7 @@
           "plan_id": { "type": "string" },
           "scenario_id": { "type": "string" },
           "created_at": { "type": "string", "format": "date-time" },
-          "actions": { "type": "array", "items": { "type": "object" } }
+          "actions": { "type": "array", "items": { "$ref": "#/components/schemas/DynamicPlanAction" } }
         }
       }
     }

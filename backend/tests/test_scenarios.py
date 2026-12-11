@@ -13,7 +13,7 @@ from app.scenarios import ScenarioNotFoundError, ScenarioRegistry
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS_DIR = REPO_ROOT / "configs" / "scenarios"
 
-EXPECTED_SCENARIOS = ["normal-day", "voltage-sag", "extended-outage"]
+EXPECTED_SCENARIOS = ["normal-day", "voltage-sag", "extended-outage", "prolonged-outage"]
 
 
 @pytest.mark.parametrize("scenario_id", EXPECTED_SCENARIOS)
@@ -26,7 +26,7 @@ def test_scenario_fixture_loads(scenario_id):
     assert scenario.duration_minutes > 0
 
 
-def test_registry_loads_all_three_builtin_scenarios():
+def test_registry_loads_all_builtin_scenarios():
     registry = ScenarioRegistry()
     registry.load()
     assert set(registry.list_ids()) == set(EXPECTED_SCENARIOS)

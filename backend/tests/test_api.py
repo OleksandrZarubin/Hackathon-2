@@ -1,6 +1,8 @@
 """Integration tests for the FastAPI endpoints using HTTPX test client."""
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -15,8 +17,17 @@ async def client():
     # are loaded explicitly here to exercise real config loading in tests.
     object_registry.load()
     scenario_registry.load()
+    from app.simulator import sim_engine
+
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
+    # sim_engine is a module-level singleton shared across tests; a test
+    # that calls /simulation/resume starts a real background asyncio task
+    # tied to *this* test's event loop, which would be orphaned (and error
+    # on the next await) once that loop closes — shut it down and clear
+    # state here so every test starts from a clean slate.
+    await sim_engine.shutdown()
+    sim_engine.reset()
 
 
 @pytest.mark.anyio
@@ -151,7 +162,24 @@ async def test_object_detail_reflects_live_simulation_not_static_snapshot(client
     body = r.json()
     battery = next(res for res in body["resources"] if res["resource_id"] == "battery-dc")
     assert battery["level"] < 85.0  # discharged below its static initial_level
-    assert body["autonomy_hours"] is None  # not fabricated — Phase B3 limitation, documented
+    # extended-outage's grid comes back at minute 470 and nothing else
+    # threatens the object within the 48h live-view forecast horizon, so
+    # this is null because the horizon is exceeded, not because it's
+    # unimplemented (see test_autonomy_hours_is_a_real_number_during_a_genuine_deficit).
+    assert body["autonomy_hours"] is None
+
+
+@pytest.mark.anyio
+async def test_autonomy_hours_is_a_real_number_during_a_genuine_deficit(client):
+    """Phase B3: autonomy_hours is no longer always null during a live
+    simulation — when the object actually faces a resource deficit
+    (prolonged-outage), it reports a real, computed number."""
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "prolonged-outage"})
+    r = await client.get("/api/v1/objects/school-a1")
+    body = r.json()
+    assert body["autonomy_hours"] is not None
+    assert body["autonomy_hours"]["unit"] == "h"
+    assert 40.0 < body["autonomy_hours"]["value"] < 44.0  # fuel-limited, ~42.67h at rest
 
 
 @pytest.mark.anyio
@@ -164,3 +192,140 @@ async def test_reset_discards_live_state_and_restores_static_snapshot(client):
     r = await client.get("/api/v1/objects/school-a1")
     battery = next(res for res in r.json()["resources"] if res["resource_id"] == "battery-dc")
     assert battery["level"] == 85.0  # back to the config's static initial_level
+
+
+# ---------------------------------------------------------------------------
+# Phase B4 — auto-advance loop, pause/resume, runtime-state, plan confirmation
+# ---------------------------------------------------------------------------
+
+@pytest.mark.anyio
+async def test_scenario_list_endpoint(client):
+    r = await client.get("/api/v1/simulation/scenarios")
+    assert r.status_code == 200
+    ids = {s["id"] for s in r.json()}
+    assert {"normal-day", "voltage-sag", "extended-outage", "prolonged-outage"} <= ids
+
+
+@pytest.mark.anyio
+async def test_runtime_state_without_active_simulation_is_409(client):
+    r = await client.get("/api/v1/simulation/runtime-state")
+    assert r.status_code == 409
+
+
+@pytest.mark.anyio
+async def test_runtime_state_reflects_consumers_and_services(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    await client.post("/api/v1/simulation/step")
+    r = await client.get("/api/v1/simulation/runtime-state")
+    assert r.status_code == 200
+    body = r.json()
+    consumer_ids = {c["consumer_id"] for c in body["consumers"]}
+    assert "life-safety" in consumer_ids
+    assert "borehole-pump" in body["services"]
+
+
+@pytest.mark.anyio
+async def test_resume_without_a_started_simulation_is_409(client):
+    r = await client.post("/api/v1/simulation/resume")
+    assert r.status_code == 409
+
+
+@pytest.mark.anyio
+async def test_pause_resume_and_auto_advance_loop(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    await client.post("/api/v1/simulation/speed", json={"speed_factor": 120})  # 60s step -> 0.5s real
+
+    r = await client.post("/api/v1/simulation/resume")
+    assert r.status_code == 200
+    assert r.json()["auto_running"] is True
+
+    await asyncio.sleep(1.1)  # ~2 steps at 0.5s/step
+    status = (await client.get("/api/v1/simulation/status")).json()
+    assert status["auto_running"] is True
+    assert status["sim_time"] >= 2.0
+
+    r = await client.post("/api/v1/simulation/pause")
+    assert r.status_code == 200
+    t1 = (await client.get("/api/v1/simulation/status")).json()["sim_time"]
+    await asyncio.sleep(0.4)
+    t2 = (await client.get("/api/v1/simulation/status")).json()["sim_time"]
+    assert t1 == t2  # paused -> no further advancement
+
+    r = await client.post("/api/v1/simulation/reset")
+    assert r.status_code == 200
+    status = (await client.get("/api/v1/simulation/status")).json()
+    assert status["running"] is False
+    assert status["auto_running"] is False
+
+
+@pytest.mark.anyio
+async def test_manual_step_still_works_while_auto_loop_exists(client):
+    """Manual step and the auto-loop must not conflict (section 8) — a
+    manual step still advances by exactly one step even after the
+    background task has been created (by a previous resume()) and then
+    paused. (resume() immediately followed by pause() can itself race
+    with the loop's first, un-delayed tick — that's why this asserts a
+    relative +1 step rather than an absolute sim_time.)"""
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    await client.post("/api/v1/simulation/resume")
+    await client.post("/api/v1/simulation/pause")
+    sim_time_before = (await client.get("/api/v1/simulation/status")).json()["sim_time"]
+    r = await client.post("/api/v1/simulation/step")
+    assert r.status_code == 200
+    assert r.json()["sim_time"] == pytest.approx(sim_time_before + 1.0)
+
+
+@pytest.mark.anyio
+async def test_plan_save_journals_a_plan_confirmed_entry_without_changing_state(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    status_before = (await client.get("/api/v1/simulation/status")).json()
+
+    actions = [
+        {
+            "consumer_id": "admin-it",
+            "action": "shed",
+            "planned_sim_time": 0.0,
+            "priority": "deferrable",
+            "reason_code": "test.manual_plan",
+            "reason_params": {},
+            "estimated_power_saving_kw": 4.0,
+            "estimated_resource_effect": "test",
+            "safety_constraints": ["never-critical"],
+        }
+    ]
+    r = await client.post("/api/v1/simulation/plan/save", json=actions)
+    assert r.status_code == 200
+    plan = r.json()
+    assert plan["actions"][0]["consumer_id"] == "admin-it"
+
+    status_after = (await client.get("/api/v1/simulation/status")).json()
+    # S-4: journaling only, no state change (real_time ticks regardless of
+    # any state change, so it's excluded from this comparison on purpose).
+    for key in ("object_id", "scenario_id", "running", "auto_running", "sim_time"):
+        assert status_after[key] == status_before[key]
+
+    events = (await client.get("/api/v1/events")).json()
+    assert any(e["code"] == "plan.confirmed" and e["params"].get("plan_id") == plan["plan_id"] for e in events)
+
+
+@pytest.mark.anyio
+async def test_virtual_execute_rejects_shedding_a_critical_consumer(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "prolonged-outage"})
+    r = await client.post("/api/v1/simulation/plan/virtual-execute", json={"shed_consumer_ids": ["life-safety"]})
+    assert r.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_demo_token_gates_mutating_endpoints(client, monkeypatch):
+    monkeypatch.setenv("SEAC_DEMO_TOKEN", "test-secret")
+    r = await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    assert r.status_code == 401
+    r = await client.post(
+        "/api/v1/simulation/start",
+        json={"object_id": "school-a1", "scenario_id": "normal-day"},
+        headers={"X-Demo-Token": "test-secret"},
+    )
+    assert r.status_code == 200
+    # read-only endpoints stay open regardless
+    r = await client.get("/api/v1/simulation/status")
+    assert r.status_code == 200

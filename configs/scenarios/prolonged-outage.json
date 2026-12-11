@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "prolonged-outage",
+  "name": { "en": "Prolonged Outage (reserve deficit demo)", "uk": "Тривале відключення (демонстрація дефіциту резервів)" },
+  "description": {
+    "en": "A 3-day (72h) grid outage against the existing demo_school_a1 fixture's unmodified, finite battery/fuel reserves. Built for the Phase B4 strategy-comparison experiment (docs/EXPERIMENT_RESULTS.md): under strategy A (no proactive shedding), the generator runs down to its fuel reserve at ~42.7h and critical consumers go briefly unserved at ~43.2h, measured by direct simulation (see docs/EXPERIMENT_RESULTS.md for the exact run). The object's own capacity/reserve numbers are unchanged — only this scenario's duration is long enough to actually exhaust them, instead of fabricating smaller reserves on the object.",
+    "uk": "Триденне (72г) відключення мережі проти незмінних, кінцевих резервів акумулятора/палива фікстури demo_school_a1. Створено для експерименту порівняння стратегій Phase B4 (docs/EXPERIMENT_RESULTS.md): за стратегією A (без випереджувального відключення) генератор виробляє паливо до резерву приблизно за 42.7г, а критичні споживачі ненадовго втрачають живлення приблизно за 43.2г (за прямим вимірюванням симуляції). Власні параметри ємності/резервів об'єкта не змінені — лише тривалість цього сценарію достатня, щоб їх дійсно виснажити, а не підробляти менші резерви в об'єкті."
+  },
+  "duration_minutes": 4320,
+  "step_seconds": 60,
+  "seed": 7,
+  "events": [
+    {
+      "at_minute": 10,
+      "duration_minutes": 4300,
+      "type": "grid.outage",
+      "target": "grid-ac",
+      "params": {}
+    }
+  ]
+}

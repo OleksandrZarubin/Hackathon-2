@@ -1,40 +1,44 @@
-# Backend Next Session — B3/B4: Autonomy Forecast & Resource Optimization
+# Backend Next Session — B5/B6: Rule-Based Anomaly Detection & Isolation Forest
 
-> Prepared at the end of the B2 (Physics Engine & Digital Twin) session.
-> Copy the prompt below to start the next session on branch `feature/backend`.
+> Prepared at the end of the B3/B4 (Autonomy Forecast & Resource
+> Optimization) session. Copy the prompt below to start the next session
+> on branch `feature/backend`.
 
-## What B2 left you
+## What B3/B4 left you
 
-- `backend/app/modules/`: electricity, battery, water, thermal, generator,
-  dependencies, digital_twin, roles, solar, climate, state, view — a real,
-  tested physics engine. 73 backend tests pass.
-- `ObjectSummary`/`ObjectDetail.autonomy_hours` is `null` — B2 deliberately
-  did not fabricate a number (ADR-010 in `docs/DECISIONS.md`). This is
-  your field to fill in.
-- `digital_twin.py` allocates consumers by a **fixed** priority order
-  (critical → important → normal → deferrable) each step, from whatever
-  power happens to be available *that step*. That is a direct physical
-  consequence, not a plan — it is explicitly **not** the Resource
-  Optimization Engine described in `docs/ARCHITECTURE.md`.
-- `app/modules/roles.py` resolves battery/water/heat/fuel/generator/bus
-  roles generically from `ObjectConfig` (kind + equipment.resource) — use
-  it rather than hardcoding resource ids.
-- Telemetry (`ObjectRuntimeState.telemetry`) has one sample per step with
-  a small seeded, reproducible noise on voltage/current — meant for B6
-  (Isolation Forest), not touched yet.
-- Scenario fixtures: `configs/scenarios/{normal-day,voltage-sag,extended-outage}.json`.
-  The 8h extended-outage does **not** currently exhaust the demo fixture's
-  fuel tank (ends at ~333L of 500L) — if B4's optimization story needs a
-  harder resource crunch to make shedding visibly necessary, consider
-  either lengthening `extended-outage`'s `duration_minutes` or lowering
-  `fuel-tank.capacity`/`initial_level` in `configs/objects/demo_school_a1.json`
-  (coordinate with the other developer before editing a config others may
-  already be building against).
+- `backend/app/modules/forecast.py`, `optimizer.py`, `strategies.py` —
+  Autonomy Forecast Engine, Resource Optimization Engine, Strategy
+  Comparison. 106 backend tests pass.
+- `DigitalTwin.fork()` is the one place a forecast/what-if run is
+  isolated from the live twin (deep-copied state, fresh RNG). If B5's
+  anomaly detector or B6's Isolation Forest need to evaluate telemetry
+  without touching the live sim, this is the pattern to reuse — don't
+  invent a second one.
+- `ObjectRuntimeState.service_availability` (equipment_id → powered this
+  step) and `ObjectRuntimeState.resource_levels`/`prev_resource_levels`
+  already exist — the per-step telemetry sample
+  (`ObjectRuntimeState.telemetry`, with small seeded/reproducible sensor
+  noise on voltage/current) is what B6's Isolation Forest should train
+  on; don't build a second telemetry pipeline.
+- `app/event_messages.py` is the one place event codes get bilingual
+  text — add new anomaly codes there, don't inline strings elsewhere.
+- The auto-advance loop (`app/simulator.py`) now runs real-time stepping;
+  B5's detector should run *inside* `digital_twin.py`'s step (or be
+  called right after it, from the same place `step_and_journal()` already
+  journals physics events) so it sees every step, auto-advanced or
+  manual, exactly once — not bolted onto only one of the two call paths.
+- `app/security.py`'s `require_demo_token` gates mutating endpoints only
+  — B5/B6 shouldn't need new mutating endpoints beyond maybe a "train
+  model" trigger, which should also be gated the same way.
+- `configs/scenarios/prolonged-outage.json` and the existing demo fixture
+  are good sources of both normal and anomalous telemetry for B6 — see
+  `docs/EXPERIMENT_RESULTS.md` for what "normal" vs. "deficit" looks like
+  in the numbers.
 
 ## Prompt for the next session
 
 ```
-# SEAC — B3/B4: AUTONOMY FORECAST & RESOURCE OPTIMIZATION
+# SEAC — B5/B6: RULE-BASED ANOMALY DETECTION & ISOLATION FOREST
 
 Продолжаем SEAC для INTITA Hackathon 2026 (презентация 13 декабря).
 
@@ -45,74 +49,100 @@
 ## 1. Перед началом изучи
 
 - CLAUDE.md, docs/PROJECT_CONTEXT.md, docs/ARCHITECTURE.md,
-  docs/SAFETY_REQUIREMENTS.md, docs/DECISIONS.md (особенно ADR-009, ADR-010)
-- docs/BACKEND_STATUS.md, docs/BACKEND_NEXT.md (этот файл)
-- backend/app/modules/ целиком — особенно state.py, roles.py,
-  electricity.py, digital_twin.py
-- backend/tests/test_physics.py, test_digital_twin.py
+  docs/SAFETY_REQUIREMENTS.md (особенно S-3: ML — только рекомендательный),
+  docs/DECISIONS.md (ADR-003, ADR-008), docs/BACKEND_STATUS.md,
+  docs/BACKEND_NEXT.md (этот файл), docs/EXPERIMENT_RESULTS.md
+- backend/app/modules/ целиком — особенно state.py, digital_twin.py,
+  forecast.py (DigitalTwin.fork() — паттерн изоляции для B6)
+- backend/app/event_messages.py, backend/app/journal.py
 
-Независимый аудит подтвердил: 73 backend-теста проходят после B2.
+Независимый аудит подтвердил: 106 backend-тестов проходят после B3/B4.
 
-## 2. Этап B3 — Autonomy Forecast Engine
+## 2. Этап B5 — Rule-Based Anomaly Detector
 
-Создай backend/app/modules/forecast.py.
+Создай backend/app/modules/anomaly_rules.py.
 
-Дано: текущее ObjectRuntimeState (из активного DigitalTwin) + ObjectConfig.
-Нужно: оценка часов автономности — сколько времени объект продержится до
-истощения первого критического ресурса, если текущие условия (нет сети,
-текущая нагрузка, текущая генерация) не изменятся.
+Используй Sensor.normal_min/normal_max из ObjectConfig (уже валидируются
+Pydantic — см. object_config.py). На каждом шаге симуляции сопоставляй
+текущее значение величины, которую датчик наблюдает (Sensor.quantity,
+Sensor.source), с нормальным диапазоном.
 
-Это ПРОГНОЗ при фиксированных условиях, а не повторный прогон симуляции
-вперёд произвольной длины — если выберешь делать fast-forward
-симуляцию вместо аналитической оценки, явно задокументируй это решение
-и его стоимость (производительность, детерминированность).
+Severity:
+- warning — выход за normal_min/normal_max.
+- critical — для порогов безопасности по виду ресурса (задокументируй,
+  какие именно пороги и почему — не изобретай без основания; если для
+  demo_school_a1 нет явных critical-порогов за пределами normal_min/max,
+  используй reserve_level ресурса как единственный обоснованный
+  critical-порог и явно укажи это как решение).
 
-Замени null в autonomy_hours (ObjectSummary, ObjectDetail) на реальное
-значение, когда идёт активная симуляция. Когда симуляция не запущена,
-оставь null — у объекта в покое нет "деградации", от которой считать
-автономность (или обоснуй другую семантику, если считаешь иначе, и
-задокументируй её явно).
+Не дублируй события, которые уже генерирует digital_twin.py
+(battery.low_reserve, water.low_reserve, fuel.critically_low и т.д.) —
+где физический модуль уже покрывает условие, anomaly_rules.py не должен
+создавать параллельный, расходящийся сигнал по той же причине. Если
+хочешь унифицировать — обсуди замену старых edge-triggered проверок в
+digital_twin.py на вызов этого нового модуля вместо дублирования, но не
+переписывай физику без необходимости.
 
-Не выдумывай формулу запаса там, где её физически нет (например, для
-grid-ac/bus — это не стоковый ресурс). Обрабатывай только реальные стоки
-(battery, fuel, water) и их резервные уровни.
+Интегрируй вызов в DigitalTwin.step() (или сразу после него в одном
+общем месте — см. "What B3/B4 left you" выше про auto-loop) так, чтобы
+анализ срабатывал на каждом шаге ровно один раз, независимо от
+ручного/автоматического режима.
 
-## 3. Этап B4 — Resource Optimization Engine
+## 3. Этап B6 — Isolation Forest (ML, только рекомендательный — S-3)
 
-Создай backend/app/modules/optimizer.py.
+Создай backend/app/modules/ml/ (или anomaly_ml.py — на твоё решение,
+задокументируй).
 
-Дано: ObjectRuntimeState/ObjectConfig + ограничение (например, "сеть
-отключена на N часов"). Нужно: упорядоченный план отключения
-(shedding plan): список {consumer_id, action: "shed"|"restore",
-priority_rank}, НЕ отключающий critical-потребителей (sheddable=false
-уже защищено Pydantic — S-2), соблюдающий reserve_level как жёсткую
-границу (S-5).
+Жёсткое ограничение (S-3, ADR-003): ML-модуль НЕ ИМЕЕТ права импортировать
+registry или sim_engine, не изменяет состояние, не блокирует ничего.
+Выход — только AlertItem с severity ∈ {info, warning}, никогда critical.
 
-Это именно ПЛАН — отдельно от зафиксированной в B2 priority-allocation
-логики digital_twin.py (которая решает, кто обслужен ФАКТИЧЕСКИ в
-конкретный момент при нехватке энергии). План может планировать заранее,
-сравнивать стратегии ("виртуальное сравнение стратегий" из
-PROJECT_CONTEXT.md), и только явное подтверждение оператора
-(POST /simulation/plan/save) записывает его в журнал — без изменения
-состояния симулятора (S-4, уже обеспечено).
+1. Генерация синтетического датасета "нормального дня": используй
+   существующий normal-day сценарий, запусти digital twin (через
+   DigitalTwin.fork() или отдельный экземпляр — не трогай живую
+   симуляцию) на N повторов с разными seed, собери telemetry (уже
+   содержит воспроизводимый шум по voltage/current — используй его).
+2. Обучи sklearn.ensemble.IsolationForest на этом датасете (фичи —
+   перечисли явно и обоснуй выбор).
+3. Оценка модели: раздели на train/test, посчитай honest-метрики
+   (contamination rate, score distribution) — не утверждай точность без
+   реального расчёта. Задокументируй ограничения модели (docs уже
+   требуют: "All simulation models must have documented limitations" —
+   ADR-008 уже фиксирует общее ограничение, добавь специфику).
+4. На каждом шаге живой симуляции — скоринг текущего вектора телеметрии,
+   порог → AlertItem(severity=info). Не обучай модель на лету из живых
+   данных живой симуляции без явного основания (риск data leakage/
+   нестабильности демо) — обучение должно быть отдельным, воспроизводимым
+   шагом (скрипт или вызов API с понятным статусом "модель не обучена" до
+   первого запуска).
 
-## 4. Правила
+## 4. Event Journal → AlertItem
 
-- Используй существующие app/modules/roles.py, state.py — не дублируй
-  логику резолвинга ресурсов.
-- ML (Isolation Forest, B6) не трогай — это следующая сессия.
-- Не ломай существующие 73 теста (обновляй выборочно, если заменяешь
-  реальную заглушку null → число — с обоснованием).
+Проверь, что путь ML-алертов до frontend согласован с уже существующим
+AlertItem (backend/app/models/api.py) и GET /api/v1/objects/{id}/alerts
+(сейчас — стаб, возвращает []). Это может быть первая сессия, где этот
+endpoint становится реальным — учти оба источника (rule-based + ML) без
+дублирования.
+
+## 5. Правила
+
+- Не трогай forecast.py/optimizer.py/strategies.py без необходимости —
+  они закончены и протестированы.
+- Не ломай существующие 106 тестов.
 - Любое изменение contracts/openapi.json или моделей в
   backend/app/models/api.py — явно перечисли для frontend-разработчика.
+- SQLite-персистентность журнала — если возьмёшься, явно обозначь как
+  отдельную подзадачу с её собственными тестами миграции данных; не
+  обязательна для B5/B6, но давно отложена (см. BACKEND_STATUS.md).
 
-## 5. После выполнения
+## 6. После выполнения
 
 Прогони тесты, проверь git diff на предмет выхода за рамки задачи,
 закоммить, запушь в feature/backend, обнови docs/BACKEND_STATUS.md,
-подготовь docs/BACKEND_NEXT.md для B5 (Rule-Based Anomaly Detector +
-Event Journal + Maintenance reminders), подготовь сообщение для
-frontend-разработчика. Не выполняй merge в main. Остановись.
+подготовь docs/BACKEND_NEXT.md для оставшихся задач (SQLite-персистентность,
+многоэтапные/динамические планы отключения, что ещё останется).
+Подготовь сообщение для frontend-разработчика. Не выполняй merge в main.
+Остановись.
 
-Начинай B3.
+Начинай B5.
 ```

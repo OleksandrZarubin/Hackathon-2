@@ -105,15 +105,24 @@ decisions that changed behavior visibly from Phase 0/B1).
 - Scores each step's feature vector; threshold → `severity: info` anomaly event.
 - **Does not block any action.**
 
-### Autonomy Forecast Engine — **Planned (Phase B3)**
-- Given current resource levels and demand schedule → estimate hours until first critical resource exhaustion.
-- Output: `autonomy_hours` per resource and overall minimum — will replace the `null` that `ObjectSummary`/`ObjectDetail.autonomy_hours` return as of B2 (ADR-010).
+### Autonomy Forecast Engine (`app/modules/forecast.py`)
+- An independent, accelerated forward run of the existing Digital Twin (`DigitalTwin.fork()` — deep-copied state, fresh RNG; never mutates the live twin, its telemetry history, or the Event Journal), not a separate analytical model.
+- Tracks first-crossing times for: a critical consumer going unserved (power), the water tank reaching `reserve_level` (an early warning) vs. water delivery actually being lost, indoor temperature reaching a minimum-safe threshold, and the generator stalling on fuel. `connectivity` is always `applicable: false` — no connectivity physics subsystem exists.
+- `overall`/`limiting_factor` = min across the *service-loss* metrics (power, water availability, thermal, fuel) — a resource merely crossing its own `reserve_level` is an early warning, not itself counted (a documented judgment call, not an arbitrary one — see the module's docstring).
+- Hard-capped step budget regardless of requested horizon; results are cached per `(sim_time, horizon_minutes)`.
+- Output replaces the `null` that `ObjectSummary`/`ObjectDetail.autonomy_hours` returned unconditionally in B2 (ADR-010) with a real value when a simulation is running and a deficit exists within a (shorter, latency-bounded) live-view horizon.
 
-### Resource Optimization Engine — **Planned (Phase B4)**
-- Given a constraint (e.g. "grid offline for ≥ N hours") → proposes ordered shedding plan, decided *ahead of time* and confirmable by an operator.
-- Output: list of `{consumer_id, action: "shed"|"restore", priority_rank}`.
-- Operator saves plan to journal; virtual execution is a separate simulation branch.
+### Resource Optimization Engine (`app/modules/optimizer.py`)
+- Given a target horizon (e.g. "grid offline for N hours") → searches which sheddable, non-critical consumers to shed *proactively* (brute force for small consumer counts — exhaustive for the demo fixture's 5; a beam-search heuristic beyond that, explicitly never reported as a proven optimum), each candidate scored by `forecast.run_trace()` — the same simulation the rest of the system trusts, not a separate cost model.
+- Output: `feasible` / `partial_solution` / `infeasible` / `no_action_needed`, plus a list of `{consumer_id, action: "shed"|"restore", planned_sim_time, priority, reason_code, reason_params, estimated_power_saving_kw, estimated_resource_effect, safety_constraints}` per sheddable consumer.
+- Never includes a critical or non-sheddable consumer (enforced in the search space here, and again — defensively — by `digital_twin.py` itself via `ObjectRuntimeState.externally_shed`, S-2).
+- Operator confirmation (`POST /simulation/plan/save`) journals the plan only (S-4) — it does not change simulator state. `POST /simulation/plan/virtual-execute` shows the result of applying a shed set to a *copy* of the twin, for exploring a plan before confirming it.
 - Distinct from the Digital Twin's own B2 consumer allocation (`digital_twin.py`'s fixed critical→deferrable priority order), which decides who actually gets served *this step* from whatever power is physically available — a direct physical consequence, not a plan.
+- **Strategy Comparison** (`app/modules/strategies.py`): runs three strategies — A (no action), B (a simple fixed priority-order greedy shed, no search), C (this engine) — against independent forks of the same starting state/scenario/seed, for an apples-to-apples comparison. See `docs/EXPERIMENT_RESULTS.md` for a real worked example.
+
+### Auto-Advance Loop (`app/simulator.py`)
+- A single persistent background asyncio task (created once from `app.main`'s lifespan at startup, cancelled cleanly on shutdown), gated by an `_auto_running` flag flipped by `pause()`/`resume()`/`stop()`/`reset()` rather than by creating/cancelling tasks repeatedly — so there is, by construction, never more than one.
+- Advances real time at `speed_factor` simulated-minutes-per-real-second once resumed; manual `POST /simulation/step` and the loop call the exact same `step_and_journal()`.
 
 ### Event Journal (`backend/app/journal.py`)
 - Currently in-memory (`EventJournal`); SQLite persistence (`events(id, object_id, code, severity, params_json, raised_at, resolved_at, decision)`) is still planned, not yet implemented.

@@ -46,6 +46,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Available power cannot cover a critical consumer's demand.",
         "Наявної потужності не вистачає для критичного споживача.",
     ),
+    "plan.confirmed": (
+        "Operator confirmed a resource-saving plan. Journaling only — no physical state changed (S-4).",
+        "Оператор підтвердив план збереження ресурсів. Лише запис у журнал — фізичний стан не змінено (S-4).",
+    ),
 }
 
 

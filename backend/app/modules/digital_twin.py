@@ -23,6 +23,7 @@ Order of operations each step, and why:
 """
 from __future__ import annotations
 
+import copy
 import random
 from dataclasses import dataclass
 
@@ -163,12 +164,45 @@ class DigitalTwin:
         self.roles = resolve_roles(cfg)
         self.state = build_initial_state(cfg, scenario, self.roles)
         self._equipment_by_id = _equipment_by_id(cfg)
+        self._consumers_by_id = {c.id: c for c in cfg.consumers}
         self._prev_active_types: set[str] = set()
         self._active_conditions: set[str] = set()
         # Seeded, reproducible telemetry noise only (see telemetry section
         # of step()) — the physical state transitions above are otherwise
         # fully deterministic and never read this.
         self._rng = random.Random(scenario.seed if scenario.seed is not None else 0)
+        # (sim_time_minutes, horizon_minutes, TraceResult) — invalidated by
+        # any sim_time change, i.e. automatically on the next step().
+        self._forecast_cache: tuple[float, float, object] | None = None
+
+    def get_cached_forecast(self, horizon_minutes: float) -> object | None:
+        if self._forecast_cache is None:
+            return None
+        cached_sim_time, cached_horizon, result = self._forecast_cache
+        if cached_sim_time == self.state.sim_time_minutes and cached_horizon == horizon_minutes:
+            return result
+        return None
+
+    def set_cached_forecast(self, horizon_minutes: float, result: object) -> None:
+        self._forecast_cache = (self.state.sim_time_minutes, horizon_minutes, result)
+
+    def fork(self, *, rng_seed: int | None = None) -> DigitalTwin:
+        """An independent copy for forecasting/what-if evaluation.
+
+        `cfg` and `scenario` are immutable and shared by reference; the
+        mutable `state` is deep-copied. The fork gets its own RNG (seeded
+        independently, default derived from this twin's current sim_time
+        so repeated forks of the same instant are themselves reproducible)
+        — stepping a fork never advances `self`'s RNG, history, or event
+        journal, and `self.state` is never touched by it.
+        """
+        clone = DigitalTwin(self.cfg, self.scenario)
+        clone.state = copy.deepcopy(self.state)
+        clone._prev_active_types = set(self._prev_active_types)
+        clone._active_conditions = set(self._active_conditions)
+        seed = rng_seed if rng_seed is not None else int(self.state.sim_time_minutes * 1000)
+        clone._rng = random.Random(seed)
+        return clone
 
     def _emit_edge(
         self, events: list[StepEvent], key: str, is_true: bool, code: str, severity: str
@@ -209,10 +243,27 @@ class DigitalTwin:
 
         roles = self.roles
 
+        # S-2: a critical consumer is never shed, by this engine or by
+        # whatever built externally_shed (optimizer.py/strategies.py) —
+        # enforced again here, defensively, regardless of the caller.
+        shed_ids = {
+            cid for cid in s.externally_shed
+            if self._consumers_by_id.get(cid) is not None
+            and self._consumers_by_id[cid].priority != Priority.critical
+        }
+
         # --- requested electrical load, split per consumer ---------------
+        # A consumer in shed_ids is treated as having zero demand — this is
+        # how the Resource Optimization Engine (optimizer.py) and the
+        # Strategy Comparison (strategies.py) evaluate "what if we shed
+        # this consumer proactively", by stepping a forked twin with this
+        # set populated, without touching digital_twin.py's own physics.
         elec_loads: dict[str, float] = {}
         for c in self.cfg.consumers:
-            elec_loads[c.id] = sum(d.nominal for d in c.demands if d.resource == roles.bus_resource_id)
+            if c.id in shed_ids:
+                elec_loads[c.id] = 0.0
+            else:
+                elec_loads[c.id] = sum(d.nominal for d in c.demands if d.resource == roles.bus_resource_id)
         requested_load_kw = sum(elec_loads.values())
 
         # --- solar -----------------------------------------------------
@@ -308,7 +359,9 @@ class DigitalTwin:
                 d.nominal
                 for c in self.cfg.consumers
                 for d in c.demands
-                if d.resource == roles.water_resource_id and "day" in d.unit.lower()
+                if d.resource == roles.water_resource_id
+                and "day" in d.unit.lower()
+                and c.id not in shed_ids
             )
             consumption_l_per_step = consumption_l_per_day * (step_seconds / 86400.0)
             s.water = water_mod.water_step(
@@ -377,6 +430,9 @@ class DigitalTwin:
 
         # --- final consumer serve state (electrical + cross-resource) ----
         for c in self.cfg.consumers:
+            if c.id in shed_ids:
+                s.consumers[c.id] = ConsumerState(served=False, unserved_reason="plan_shed")
+                continue
             served = elec_served.get(c.id, True)
             if s.water is not None and any(d.resource == roles.water_resource_id for d in c.demands):
                 served = served and s.water.delivered
@@ -412,6 +468,14 @@ class DigitalTwin:
 
         s.prev_resource_levels = s.resource_levels
         s.resource_levels = resource_levels
+
+        # --- service availability (equipment powered/running this step) --
+        services: dict[str, bool] = dict(powered_map)
+        if roles.pump_equipment_id and s.water is not None:
+            services[roles.pump_equipment_id] = s.water.delivered
+        if roles.generator_equipment_id and s.generator is not None:
+            services[roles.generator_equipment_id] = s.generator.running
+        s.service_availability = services
 
         # --- telemetry ------------------------------------------------
         # A small, seeded +/-0.3% relative jitter is added to the two

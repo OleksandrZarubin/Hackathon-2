@@ -4,60 +4,59 @@
 > Presentation: **13 December 2026**. Do not merge into `main`.
 
 ## 0. Start-of-session checks
-1. `git fetch --all` and look at `origin/feature/backend`:
-   - did `contracts/openapi.json` change? → sync `src/types/api.ts`, the mocks (`src/mocks/*.json`, `mocks.test.ts`) and the adapters;
-   - did a new field from the "API fields requested" list in FRONTEND_STATUS arrive? → drop the `PROPOSED` mark from it and flip the matching `capabilities` flag in `src/api/adapters/httpAdapter.ts`.
-2. Check whether `design/` exists. If it does, F5 has priority (see §2).
-3. `cd frontend && npm ci && npm run typecheck && npm run lint && npm test && npm run build`
+1. `git fetch --all`. Look at `origin/feature/backend` (BACKEND_STATUS.md, BACKEND_NEXT.md, `backend/app/models/api.py`) and check whether **FRONTEND_API_HANDOFF.md** exists.
+2. If `contracts/openapi.json` changed:
+   - update `src/types/api.ts`, `src/mocks/*` with `mocks.test.ts`, and the adapters;
+   - put normalisation in `src/domain/`;
+   - flip `capabilities` in `httpAdapter.ts` for features that landed.
+3. Check whether `design/` exists. The designer is doing the Resident page and the Demo panel: apply their layout, keeping the data listed in FRONTEND_STATUS → "Designer coordination".
+4. `cd frontend && npm ci && npm run typecheck && npm run lint && npm test && npm run build`
+5. Real backend, without touching `backend/`. Use a scratch worktree:
+   ```bash
+   git worktree add --detach <scratch>/backend-b origin/feature/backend
+   cd <scratch>/backend-b/backend && python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
+   .venv/Scripts/python -m uvicorn app.main:app --port 8000
+   # frontend: npm run dev → http://localhost:5179/?api=http (Vite proxies /api → :8000)
+   ```
+   Remove it afterwards with `git worktree remove --force <path>`.
 
-## 1. Priority for the remaining time (demo first)
+## 1. Priorities (demo first)
+1. **B3/B4 data:** once the handoff arrives, write one mapper from the API response to `OptimizerView` (`domain/optimizer.ts`) and use it in `AnalyticsPage.tsx` in place of `OPTIMIZER = {}`.
+   - Panels: Resource Autonomy, Limiting Resource, Plan, Recommended Actions, Strategy comparison, Baseline vs SEAC, Plan Confirmation.
+   - If B3 fills `autonomy_hours`, the Resident, Dispatcher and Analytics screens pick it up without changes.
+   - Keep `safePlan()`: critical consumers are never offered for shedding.
+2. **Design:** apply the designer's Resident and Demo layouts by swapping tokens and markup, keeping the components.
+3. **Event Journal:** `offset` pagination ("load more"); expandable `params` / `decision`. If the backend starts setting `resolved_at`, the "Active/Resolved" column already works.
+4. **Alert acknowledgement:** not in the contract. Propose `POST /alerts/{id}/ack` first.
+5. If the backend adds an autoplay loop: set `autoAdvance: true` in `httpAdapter.ts` and keep Step × N as a manual override.
 
-1. **Run against the real backend (F6 smoke).**
-   - Start the backend from `feature/backend` and run `npm run dev` (Vite proxies `/api` to :8000).
-   - Go through all five screens: empty `timeseries` gives "unavailable" charts; missing consumers and equipment give "unavailable" text.
-   - Fix any shape mismatches in `src/domain/` (the normalisation layer), not in the pages.
-2. **Saving plan (F4).** Once the optimizer output shape is agreed, replace the "Resource-saving plan" placeholder in Analytics with the plan list (`{consumer_id, action, priority_rank}` per ARCHITECTURE.md).
-   - Add "Save plan" on the Demo panel → `api.savePlan()`. It only journals (safety rule 4); say so in the UI.
-   - Never offer critical consumers for shedding.
-3. **Alert acknowledgement.** Not in the contract. Propose `POST /api/v1/alerts/{id}/ack` before building any UI for it.
-4. **Event Journal.** Pagination with "load more" (`offset`), and expandable `params` / `decision` details.
-5. **Demo rehearsal mode.** Optionally keep the mock engine across full reloads (sessionStorage) so a rehearsal survives F5.
+## 2. Known limitations
+- Only `school-a1` exists on the backend; the other three objects exist only in the mock.
+- B2 `ts` = simulated minutes (contract says epoch seconds); `timeBaseOf()` handles both. Remove the heuristic once this is settled.
+- Resource kind inference, marked `*`, stays until `kind` is in `ResourceState`.
+- The Dispatcher loads N object details per poll; fine for a few objects.
+- Analytics chunk is about 443 kB (Recharts, lazy).
+- Public mode is UI only. The backend must protect the simulation endpoints.
 
-## 2. F5: applying the design (when `design/` arrives)
-- Replace the values in `src/styles/tokens.css` first. Every component uses tokens only.
-- Keep the semantic classes; restyle in `styles/components.css` and `styles/layout.css`.
-- Status colours stay reserved; chart series use the `--series-*` tokens (validated palette; re-validate if the designer replaces it).
-- Keep "not applicable" and "unknown" visually distinct from "OK".
-
-## 3. Known limitations and tech debt
-- The Dispatcher fetches N object details per poll. Fine for ≤ 20 objects; switch to an aggregated endpoint if one is added.
-- The Analytics chunk is about 436 kB because of Recharts. It's lazy-loaded; consider `manualChunks` if it matters.
-- Resource kind inference (no `kind` field) is heuristic and marked with `*` in the UI.
-- Public mode is UI-only; the backend must protect the simulation endpoints.
-- Testing-library's async timeout is 5 s (`src/test/setup.ts`) because cold lazy chunks are slow in jsdom.
-
-## 4. Next-session prompt (copy-paste)
+## 3. Next-session prompt (copy-paste)
 
 ```
-# SEAC — FRONTEND F4/F6: plan UI + real backend integration
+# SEAC — FRONTEND: B3/B4 DATA + DESIGN
 
-You are the Senior Frontend Developer (Developer 2) on SEAC. Branch: feature/frontend only. Do not merge into main.
+You are Developer 2 (frontend) on SEAC. Branch: feature/frontend only. Do not merge into main.
 Presentation is 13 December.
 
-Read: CLAUDE.md, docs/FRONTEND_STATUS.md, docs/FRONTEND_NEXT.md, frontend/README.md, contracts/, design/ (if present),
-and the latest origin/feature/backend (BACKEND_STATUS.md, backend/app/models/api.py).
+Read: CLAUDE.md, docs/FRONTEND_STATUS.md, docs/FRONTEND_NEXT.md, frontend/README.md, contracts/,
+design/ (if present), origin/feature/backend (BACKEND_STATUS.md, FRONTEND_API_HANDOFF.md, models/api.py).
 Do not change backend/, configs/ or contracts/ without agreement with Developer 1.
 
-1. Sync: if openapi.json changed, update src/types/api.ts, the mocks, mocks.test.ts and the adapters (src/domain/ for
-   normalisation); flip capabilities in httpAdapter.ts for agreed features; drop the PROPOSED mark from fields that landed.
-2. Integration smoke test with the real backend (Vite proxy): all five screens, empty states, errors; fix mismatches in
-   the domain/adapter layer.
-3. If the optimizer and plan contract is agreed: replace the saving-plan placeholder in Analytics; add "Save plan" to the
-   Demo panel (journaling only, safety rule 4; critical consumers are never offered for shedding).
-4. Event Journal: offset pagination, params/decision details.
-5. If design/ appeared: apply the tokens through styles/tokens.css (F5); otherwise don't spend time on design.
-6. Keep EN/UK complete; tests must stay free of console.error.
+1. Sync with the contract: types, mocks with mocks.test.ts, adapters, capabilities. Normalise in src/domain/.
+2. B3/B4: map the handoff responses into OptimizerView (domain/optimizer.ts) and pass them to the panels in AnalyticsPage.
+   Do not invent fields; anything missing stays "pending".
+3. If design/ has the Resident and Demo mockups: apply them through tokens.css and the layout CSS, reusing the components.
+4. Event Journal: offset pagination plus params/decision details.
+5. Check against the real backend in a scratch worktree (see FRONTEND_NEXT.md §0.5), in both EN and UK.
 
-When done: npm ci, typecheck, lint, test, build; check the browser console; review git diff; commit; push to
-feature/frontend; update docs/FRONTEND_STATUS.md and docs/FRONTEND_NEXT.md; stop.
+When done: npm ci, typecheck, lint, test, build; browser console; git diff; commit; push to feature/frontend;
+update FRONTEND_STATUS.md and FRONTEND_NEXT.md; stop.
 ```

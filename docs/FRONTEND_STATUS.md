@@ -7,91 +7,132 @@
 | Stage | Scope | Status |
 |---|---|---|
 | F1 | App structure, routing, i18n, API client, mock adapter | ✅ Done (2026-12-11) |
-| F2/F3 | Shared components, Resident + Dispatcher, Object Analytics, polling, dynamic mock, i18n audit, Demo/Journal improvements | ✅ Done (2026-12-12) |
-| F4 | Plan save / optimizer UI, acknowledge alerts, journal polish | ⏳ Next (see `FRONTEND_NEXT.md`) |
-| F5 | Designer mockups | Waiting: `design/` does not exist yet |
-| F6 | Real backend integration | Partly ready (adapters + capabilities); needs backend B2+ |
+| F2/F3 | Shared components, Resident + Dispatcher, Object Analytics, polling, dynamic mock, i18n audit, Demo/Journal | ✅ Done (2026-12-12, commit `430266a`) |
+| F6a | **Live API integration with backend B2**, optimizer-ready panels | ✅ Done (2026-12-12) — this session |
+| F4 | Real plan/forecast data (needs B3/B4 contract), alert acknowledgement, journal pagination | ⏳ Next (see `FRONTEND_NEXT.md`) |
+| F5 | Designer mockups (designer is working on the Resident page and the Demo panel) | Waiting for `design/` |
 | F7 | Testing, responsiveness, fixes, polish | — |
 
-## F2/F3: what is implemented (2026-12-12)
+## Audit at session start (2026-12-12)
 
-### Screens
-| Screen | What it does |
+The external audit said `SEAC_FRONTEND_V2.zip` had the same `frontend/` as the previous archive.
+
+- **Git state:** branch `feature/frontend`, in sync with `origin/feature/frontend`.
+  - The F2/F3 work exists, is committed and is pushed: `430266a`, 83 files, +8188/−1037 versus `main`.
+  - The archive was most likely built from `main` or from a checkout taken before the push. **Build the next archive from `origin/feature/frontend`.**
+- **Uncommitted changes found:**
+  1. `contracts/openapi.json`: byte-identical to `origin/feature/backend` (B2) apart from line endings. Committed separately as a contract sync.
+  2. An untracked file named `ync backend B2 API contracts"`. It contains `less` help output, probably from a mistyped `git commit -m` in a terminal. Left untouched and not committed; safe to delete by hand.
+
+## F6a: backend B2 integration (this session)
+
+### Contract changes adopted
+| Change (B2) | Frontend |
 |---|---|
-| **Resident** `/` (`?object=`) | Board for **one selected object**: name and status, large energy reserve (battery storage), autonomy forecast, water / heating / connectivity / elevator status, indoor temperature, important alerts, last-update time with an outdated warning. Missing subsystems show **"not applicable"**; data the API doesn't provide shows **"no data"**. Neither is ever shown as OK. The elevator card is hidden if the object has no elevator. Polls every 2 s. |
-| **Dispatcher** `/dispatcher` | KPIs (objects, critical objects, active alarms, warnings, maintenance items). Per-object table with status, autonomy, reserve meters, alarms / warnings and maintenance (with overdue count). Sorts by name, status, autonomy and alarms; filters by status and category (options come from the data), plus search. Attention rows are highlighted. Clicking a row or link opens analytics. Polls every 3 s. |
-| **Analytics** `/analytics/:id` | Resource cards. Telemetry charts: consumption and generation, battery charge, water, indoor temperature, fuel, voltage, current, plus any other quantity the API sends. Consumers table (priority; "can be shed": never for critical), equipment status, maintenance and alerts. Placeholder panels for the **saving plan**, **strategy comparison** and **ML anomaly score**. Sections without data say "unavailable", and nothing is fabricated. Polls every 2 s. |
-| **Events** `/events` | Polls every 3 s. Filters by object and severity (server side, via contract query params) and by active/resolved and code/text (client side). Shows an empty state and a filtered-empty state. |
-| **Demo** `/demo` | Scenario start / pause / step / reset, each with its own busy and **error** state. `SimulationStatus` polled every 1 s, with sim time localised as `D d HH:MM`. Object scope and speed controls are enabled only when the adapter supports them. A mock-only card injects incidents (grid outage, connectivity loss, water supply loss), sets resource levels and adds demo events. **Hidden in public mode.** |
+| `POST /simulation/start` requires `{object_id, scenario_id, speed_factor?}`. The old `{scenario_id}` body now returns **422**. | `api.startSimulation({ object_id, scenario_id, speed_factor })`; the Demo panel requires an object. Tested against the real server: old body 422, new body 200. |
+| `autonomy_hours: Quantity \| null` | Types are nullable everywhere. Resident and Analytics show "Unavailable: forecast not provided by the backend yet (B3)". Dispatcher shows "Unavailable" and always sorts those rows last. No substitute number anywhere. |
+| `SimulationStatus.object_id` | No longer PROPOSED. Shown on the Demo panel and used to mark the live object. |
+| Live `GET /objects/{id}`; other objects return their config snapshot | `LiveStateNote` on Resident/Analytics ("Live simulation · 02:00" vs "showing configured state"). Dispatcher row chip: "Live simulation". |
+| Real `GET /objects/{id}/timeseries` | Analytics charts come from the API, not from JSON. Resident's indoor temperature reads `indoor_temperature_c` from it. |
+| Real `GET /events` | Event Journal, plus a "Recent events" list on Resident. B2 live detail has `alerts: []`, so journal warnings fill that gap. |
+| No autoplay loop: time moves only on `POST /step` | Capability `autoAdvance: false`. The Demo panel explains this. **Step × N** (1/10/30/60) sends N sequential steps on an explicit operator click; it can be cancelled and stops when the run ends. Polling only reads. |
 
-### Shared components (`src/components/`)
-`ObjectSelector`, `ResourceCard`, `ResourceLevelBar` (meter + reserve marker; no fake % without capacity), `StatusBadge` (glyph + text), `AlertBadge`, `AutonomyIndicator` (always states its source: demo estimate vs backend), `ServiceStatusCard`, `TelemetryChart` (Recharts; one y-axis per chart, colour per series, legend for ≥ 2 series, tooltip, table view), `LoadingState` / `EmptyState` / `ErrorState` (`states.tsx`), `QueryState`, `DataFreshness`, `LanguageSwitcher`, `MockBanner`, `PlaceholderPanel`, `ConsumersTable`, `ApiModeBadge`.
+### Telemetry → charts (Recharts, one unit per chart, never two y-scales)
+| Chart | B2 keys |
+|---|---|
+| Load power: requested vs served (kW) | `load_power_kw`, `served_power_kw` |
+| Power by source (kW) | `grid_power_kw`, `solar_power_kw`, `battery_power_kw` |
+| Battery state of charge (%) | `battery_soc_percent` |
+| Battery temperature (°C) | `battery_temperature_c` |
+| Water remaining (L) | `water_remaining_l` |
+| Fuel remaining (L) | `fuel_remaining_l` |
+| Indoor and outdoor temperature (°C) | `indoor_temperature_c`, `outdoor_temperature_c` |
+| Voltage (V) / Current (A) | `voltage_v` / `current_a` |
 
-### Infrastructure
-- **Polling.** `useApiQuery` is the one mechanism. Intervals are set in `POLL`.
-  - Results are keyed by deps, so stale responses are dropped when the object changes.
-  - One request per hook at a time; ticks are skipped while one is in flight.
-  - Last good data is kept on failure, with an `isStale` flag and an outdated indicator.
-  - `refresh()` forces a new request, and an older response can't overwrite a newer one.
-  - Intervals are cleared on unmount, and polling pauses while the tab is hidden.
-  - It only reads and never drives the simulation.
-- **Client.** Identical concurrent GETs share one request. Object scope is only sent when the adapter declares support.
-- **Dynamic mock (`src/mocks/demoEngine.ts`).** A scripted demo, explicitly not physics.
-  - Supports start, pause, step, reset, speed, object-scoped runs, incidents, level edits, demo events and journal filtering.
-  - Alerts are raised and resolved together with matching journal entries.
-  - Time comes from the wall clock, so results don't depend on how often the UI polls.
-  - Everything mock is labelled: a banner, a badge, `params.source = "mock-demo"`, and "Demo estimate" on autonomy.
-- **Domain layer (`src/domain/`).** Adapts contract data to the UI.
-  - Resource kind: uses the proposed `kind` field if present, otherwise the telemetry quantity prefix, otherwise units (marked `*`).
-  - Also derives service views, energy reserve and indoor temperature.
-  - Telemetry quantity catalogue (`electricity.voltage`, `heat.indoor_temperature`, … as in object configs).
-  - Locale-aware formatting of numbers and units (кВт·год, л, м³, год …).
-- **i18n.** Full audit done: no hardcoded strings. Statuses, resource kinds, categories, units, chart titles and labels, priorities, equipment types, errors, loading/empty states and buttons are all localised. DemoPage no longer forces `en`. The chosen language persists.
-- **Public mode.** `VITE_PUBLIC_MODE=true` or `?public=1` hides operator-only routes. This is **UI only, not authorization**.
-- **CSS.** Split into `styles/tokens.css` (all variables, light and dark) → `base`, `layout`, `components`. Components reference tokens only, so applying the design means swapping the tokens.
+- Unknown keys go into an "Other telemetry" chart per unit, labelled by key.
+- A chart with no data says "No telemetry for this object"; nothing is invented.
+- B2 timestamps are **simulated minutes**, so the axis shows simulated time and the page says so.
+- Series colours follow palette order within each chart. A browser check found two neighbouring warm hues in one chart with the old global slots; that is fixed.
 
-## Checks (end of F2/F3)
+### Forecast and optimization: ready for B3/B4, no API invented
+`components/OptimizerPanels.tsx` and `domain/optimizer.ts` (UI view models, not API types):
+
+- **Panels:** Resource Autonomy, Limiting Resource, Optimization Plan with Recommended Actions, Strategy Comparison with Baseline vs SEAC, and Plan Confirmation.
+- **Until the contract exists:** each panel shows "Waits for … (B3)/(B4)".
+- **Safety S-2, defence in depth:** `safePlan()` hides any "shed" action on a critical or non-sheddable consumer and says it did.
+- **Plan Confirmation:** uses the existing `POST /simulation/plan/save` (journal only, S-4). It stays disabled while there is no plan.
+- **When FRONTEND_API_HANDOFF.md arrives:** map the response into `OptimizerView` (`AnalyticsPage.tsx`, the `OPTIMIZER` constant). The panels stay unchanged.
+
+### Other fixes
+- Resources: B2 sends no `kind`, so heating (`heat-system`, kW) was inferred as electricity. It is now inferred from the id, still marked `*`.
+- Resident indoor temperature: a telemetry reading has no health threshold. It used to get an implied "✓ OK"; now it shows "Measured value · no health threshold".
+- Dispatcher: B2 summary `alerts` counts unserved consumers while the detail alert list is empty. The difference is shown as "unclassified: N" instead of being dropped.
+- Mock adapter mirrors B2:
+  - one object per run, while the others keep their snapshot;
+  - B2 telemetry keys and units;
+  - `autonomy_hours: null`;
+  - Step only while running;
+  - `{started, object_id, scenario_id}` start response.
+  - It still auto-advances (`autoAdvance: true`) for rehearsals.
+- New i18n keys in EN and UK: telemetry labels, chart titles, live state, the optimizer, Demo stepping, unclassified alerts.
+
+## Designer coordination
+The designer owns the Resident page and the Demo panel, so no competing final design was made. The layout stays functional, built from reusable components and `styles/tokens.css` variables.
+
+Data each screen needs, to agree with the designer:
+- **Resident:** object name and status, live/snapshot note, energy reserve % plus kWh, autonomy (or "unavailable: B3"), water, heating, connectivity and elevator tiles (each can be N/A or "no data"), indoor temperature (reading, no status), important alerts, recent events, last update.
+- **Demo:** object, scenario, speed (sent at start), Start, Pause, Reset, Step × N with progress and cancel, status (state, object, scenario, simulated time, speed, wall time), and a link to analytics. Mock-only demo controls card.
+- **Dispatcher, Analytics, Events:** as implemented. Analytics needs a layout for 9 charts and 5 optimizer panels.
+
+## Checks (end of session)
 
 | Check | Result |
 |---|---|
 | `npm ci` | ✅ 0 vulnerabilities |
 | `npm run typecheck` | ✅ |
 | `npm run lint` (oxlint) | ✅ 0 warnings |
-| `npm test` | ✅ **89 / 89** tests, 10 files, stable over 4 consecutive runs. Every test fails if `console.error` is called. |
-| `npm run build` | ✅ (Analytics chunk ≈ 436 kB / 123 kB gzip because of Recharts, lazy-loaded) |
-| Browser (Chrome, mock mode) | ✅ All routes render; ran an extended outage at ×600 and checked Resident, Dispatcher and Analytics react; **no console errors** |
+| `npm test` | ✅ **102 / 102** (was 89), stable over consecutive runs; any `console.error` fails a test |
+| `npm run build` | ✅ main 350 kB (113 kB gzip); Analytics chunk 443 kB (125 kB gzip, Recharts, lazy) |
+| Backend B2 tests (scratch checkout of `origin/feature/backend`) | ✅ 73 passed |
+| **Real backend** (uvicorn :8000 + Vite proxy, `?api=http`, no `VITE_USE_MOCK`) | ✅ See below |
 
-Tests cover all routes, language switching, object selection and memory, sorting and filtering, chart rendering, the loading / error / empty / unavailable states, POST error handling, public mode, capability gating, polling (interval, unmount, in-flight skip, stale data, forced refresh), request sharing, the demo engine (poll-frequency independence, outage, sag, auto-stop, scoping, plan-save-journals-only, reset) and fixture ↔ contract consistency.
+Real-backend browser run (Chrome):
+- **Demo:** chose School A1 + Extended Outage → Start (`object_id` + `scenario_id` + `speed_factor`) → Step × 60 twice → status "Running · 02:00".
+- **Analytics:** live note; resource cards with real levels; all 9 real charts from the API on a simulated-time axis; the grid → battery handover at outage start and the falling SoC are visible; optimizer panels pending; autonomy "Unavailable", with no errors on `autonomy_hours=null`.
+- **Resident:** 37% reserve (37.3 of 100 kWh), indoor 20 °C from telemetry, recent events from the journal.
+- **Dispatcher:** live chip; autonomy shown as Unavailable.
+- **Events:** real journal entries.
+- **Language:** switched UK → EN.
+- **Mock mode:** re-checked.
+- **Console:** no errors.
+
+**Not checked:** objects other than `school-a1`, because the backend only has `configs/objects/demo_school_a1.json`; full-length scenario runs; and a public-mode run against the real backend.
 
 ## Works only on mock today
 
-| Feature | Why | Needs |
-|---|---|---|
-| Telemetry charts | B1 returns `timeseries: []` | Backend B2 to write timeseries |
-| Real autonomy value | B1 returns a 24 h placeholder; the UI shows it as "from backend" | B3 forecast, or mark the placeholder (see API requests) |
-| Consumers, equipment / elevator status, maintenance | not in the contract | proposed fields (below) |
-| Resource kind | not in the contract | inferred (`*`) until `kind` is added |
-| Speed control, object-scoped runs, scenario list from the API | not in the contract | flip `capabilities` in `httpAdapter.ts` once agreed |
-| Demo incidents and level edits | mock-only dev tooling | — (by design) |
+| Feature | Why |
+|---|---|
+| Consumers, equipment (elevator), maintenance, resource `kind` | Not in the contract (PROPOSED fields); the UI shows unavailable or inferred (`*`) |
+| Scenario list from the API, runtime speed, autoplay | No endpoint / no loop in B2; capabilities are false for HTTP |
+| Demo incidents and level edits | Mock-only tooling, by design |
+| Objects other than School A1 | Only one object config exists on the backend |
 
-## API fields requested from Developer 1 (proposals, nothing changed in `contracts/`)
-
-1. `ResourceState.kind` and `ResourceState.reserve_level` (from the object config).
-2. `ObjectDetail.consumers[]`: `{id, name, priority, sheddable, demands[], equipment?, powered?}`, with names as in `object.schema.json`.
-3. `ObjectDetail.equipment[]`: `{id, type, name, resource?, status}`. This is what the elevator status needs.
-4. `ObjectDetail.maintenance[]`: `{id, equipment_id, message, due_at, overdue}`.
-5. `ObjectDetail.anomaly_score: number | null` (advisory, ADR-003).
-6. `GET /api/v1/scenarios` → `ScenarioInfo[]`.
-7. Runtime speed (`speed_factor`) and an `object_id` scope for `simulation/start`, echoed in `SimulationStatus`. Developer 1 mentioned these; the UI is ready and gated by capabilities.
-8. Response schemas for `simulation/start|stop|step|reset` in openapi.json.
-9. Autonomy placeholder: please send `null` or flag it, so the UI doesn't present 24 h as a forecast.
-10. Optional: an aggregated dispatcher endpoint. The Dispatcher currently loads N object details per 3 s poll.
+## For Developer 1 (backend)
+1. **Timestamp mismatch:** `TimeSeriesPoint.ts` is documented as epoch seconds, but B2 live telemetry sends simulated minutes. The UI handles both. Please either fix the contract wording or send epoch seconds.
+2. Events never get `resolved_at`. `*.started` / `*.ended` are separate entries, so outages stay "Active" in the journal. Consider setting `resolved_at` on the started entry when the matching `.ended` fires.
+3. Live `ObjectDetail.alerts` is always `[]`, while `ObjectSummary.alerts` counts unserved consumers. Please send the classified alerts.
+4. `reset` does not clear the event journal. Is that intended?
+5. Still wanted:
+   - `kind` and `reserve_level` on `ResourceState`;
+   - `consumers` (with `powered`), `equipment` (with status), `maintenance`;
+   - `GET /scenarios`;
+   - response schemas for start/stop/step/reset in openapi.json.
+6. B3/B4: please list the response shapes in FRONTEND_API_HANDOFF.md. The panels need, per resource, hours to reserve; the limiting resource; plan actions `{consumer_id, action, priority_rank}`; recommendations as LocalizedText; strategies with a baseline flag, autonomy and the share of critical demand served.
 
 ## Design materials missing
-
-- No `design/` folder: no mockups, no `design/tokens/*.json`, no icons or illustrations, no typography spec.
-- Needed for F5: screen mockups for all five screens (desktop and mobile), tokens (colour, including status and chart palettes, type scale, spacing, radius), an icon set for resource kinds and services, and logo/branding.
+`design/` still doesn't exist. Needed: mockups (Resident and Demo in progress with the designer), tokens, icons, and the typography spec.
 
 ## Notes
-- The local git config uses the GitHub noreply email: GitHub email privacy rejects the personal address.
-- Mock state lives in browser memory. A full page reload resets the demo; navigating inside the app keeps it.
+- The local git config uses the GitHub noreply email.
+- Mock state lives in browser memory; a full reload resets it.
+- Backend state lives in server memory; restarting uvicorn resets it.

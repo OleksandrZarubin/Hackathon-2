@@ -1,89 +1,104 @@
 /**
- * Axios client — switches between real backend and mock server
- * based on VITE_API_BASE env variable.
+ * API client — the only module pages and hooks use to reach data.
  *
- * During frontend-only development set:
- *   VITE_API_BASE=http://localhost:4000   (json-server mock)
- *   VITE_USE_MOCK=true                    (bypass axios, use mocks/ directly)
+ * Data source selection (first match wins):
+ *   1. `?api=mock` / `?api=http` in the page URL (persisted to localStorage)
+ *   2. localStorage `seac-api-mode`
+ *   3. env `VITE_USE_MOCK=true` → mock, otherwise http
+ *
+ * HTTP base URL: `VITE_API_BASE` (empty = same origin, served via the Vite dev proxy).
+ *
+ * Every adapter implements `ApiAdapter`, so switching sources never changes
+ * component code. Tests can inject an adapter with `setApiAdapter()`.
  */
-import type {
-  AlertItem,
-  CommunityStatus,
-  EventJournalEntry,
-  ObjectDetail,
-  ObjectSummary,
-  SavedPlan,
-  SimulationStatus,
-  TimeSeriesChannel,
-} from "../types/api";
+import type { ApiAdapter, ApiMode, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
+import { createHttpAdapter } from "./adapters/httpAdapter";
+import type { CommunityStatus } from "../types/api";
 
-// When VITE_USE_MOCK=true the functions return mock data directly.
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
-const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000";
+export const API_MODE_STORAGE_KEY = "seac-api-mode";
 
-async function get<T>(path: string): Promise<T> {
-  if (USE_MOCK) {
-    // Dynamic import keeps mock data tree-shakeable in production
-    const { getMock } = await import("../mocks/index");
-    return getMock<T>(path);
-  }
-  const res = await fetch(`${BASE}${path}`);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${path}`);
-  return res.json() as Promise<T>;
+function isApiMode(v: unknown): v is ApiMode {
+  return v === "mock" || v === "http";
 }
 
-async function post<T>(path: string, body?: unknown): Promise<T> {
-  if (USE_MOCK) {
-    const { postMock } = await import("../mocks/index");
-    return postMock<T>(path, body);
+export function resolveApiMode(env: { VITE_USE_MOCK?: string } = import.meta.env): ApiMode {
+  try {
+    const fromUrl = new URLSearchParams(globalThis.location?.search ?? "").get("api");
+    if (isApiMode(fromUrl)) {
+      globalThis.localStorage?.setItem(API_MODE_STORAGE_KEY, fromUrl);
+      return fromUrl;
+    }
+    const stored = globalThis.localStorage?.getItem(API_MODE_STORAGE_KEY);
+    if (isApiMode(stored)) return stored;
+  } catch {
+    /* no DOM / storage — fall through to env */
   }
-  const res = await fetch(`${BASE}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${path}`);
-  return res.json() as Promise<T>;
+  return env.VITE_USE_MOCK === "true" ? "mock" : "http";
+}
+
+export const API_BASE: string = import.meta.env.VITE_API_BASE ?? "";
+
+let adapterPromise: Promise<ApiAdapter> | null = null;
+let currentMode: ApiMode = resolveApiMode();
+
+async function createAdapter(mode: ApiMode): Promise<ApiAdapter> {
+  if (mode === "mock") {
+    // Dynamic import keeps fixtures out of the main chunk.
+    const { createMockAdapter } = await import("./adapters/mockAdapter");
+    return createMockAdapter({ latencyMs: 150 });
+  }
+  return createHttpAdapter({ baseUrl: API_BASE });
+}
+
+function adapter(): Promise<ApiAdapter> {
+  adapterPromise ??= createAdapter(currentMode);
+  return adapterPromise;
+}
+
+/** Active data source (for the header indicator). */
+export function getApiMode(): ApiMode {
+  return currentMode;
+}
+
+/** Replace the active adapter (tests, or a future runtime toggle). */
+export function setApiAdapter(next: ApiAdapter): void {
+  currentMode = next.mode;
+  adapterPromise = Promise.resolve(next);
+}
+
+/** Persist a data-source choice and drop the cached adapter. */
+export function setApiMode(mode: ApiMode): void {
+  try {
+    globalThis.localStorage?.setItem(API_MODE_STORAGE_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+  currentMode = mode;
+  adapterPromise = null;
 }
 
 // ---- Public API surface ------------------------------------------------
 
 export const api = {
-  // Health
-  health: () => get<{ status: string; version: string; ts: string }>("/health"),
+  health: async () => (await adapter()).health(),
 
-  // Objects
-  listObjects: () => get<ObjectSummary[]>("/api/v1/objects"),
-  getObject: (id: string) => get<ObjectDetail>(`/api/v1/objects/${id}`),
-  getTimeseries: (id: string, resource?: string, since?: number) => {
-    const params = new URLSearchParams();
-    if (resource) params.set("resource", resource);
-    if (since !== undefined) params.set("since", String(since));
-    const qs = params.toString();
-    return get<TimeSeriesChannel[]>(`/api/v1/objects/${id}/timeseries${qs ? `?${qs}` : ""}`);
-  },
-  getObjectAlerts: (id: string) => get<AlertItem[]>(`/api/v1/objects/${id}/alerts`),
+  listObjects: async () => (await adapter()).listObjects(),
+  getObject: async (id: string) => (await adapter()).getObject(id),
+  getTimeseries: async (id: string, query?: TimeseriesQuery) => (await adapter()).getTimeseries(id, query),
+  getObjectAlerts: async (id: string) => (await adapter()).getObjectAlerts(id),
 
-  // Events
-  listEvents: (params?: { object_id?: string; severity?: string; limit?: number; offset?: number }) => {
-    const qs = new URLSearchParams();
-    if (params?.object_id) qs.set("object_id", params.object_id);
-    if (params?.severity) qs.set("severity", params.severity);
-    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
-    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
-    return get<EventJournalEntry[]>(`/api/v1/events${qs.toString() ? `?${qs}` : ""}`);
-  },
+  listEvents: async (query?: EventsQuery) => (await adapter()).listEvents(query),
 
-  // Simulation
-  simulationStatus: () => get<SimulationStatus>("/api/v1/simulation/status"),
-  startSimulation: (scenario_id: string) => post<{ started: boolean; scenario_id: string }>("/api/v1/simulation/start", { scenario_id }),
-  stopSimulation: () => post<{ stopped: boolean }>("/api/v1/simulation/stop"),
-  stepSimulation: () => post<{ sim_time: number }>("/api/v1/simulation/step"),
-  resetSimulation: () => post<{ reset: boolean }>("/api/v1/simulation/reset"),
-  savePlan: (actions: Record<string, unknown>[]) => post<SavedPlan>("/api/v1/simulation/plan/save", actions),
-};
+  listScenarios: async () => (await adapter()).listScenarios(),
+  simulationStatus: async () => (await adapter()).simulationStatus(),
+  startSimulation: async (scenarioId: string) => (await adapter()).startSimulation(scenarioId),
+  stopSimulation: async () => (await adapter()).stopSimulation(),
+  stepSimulation: async () => (await adapter()).stepSimulation(),
+  resetSimulation: async () => (await adapter()).resetSimulation(),
+  savePlan: async (actions: PlanAction[]) => (await adapter()).savePlan(actions),
+} satisfies Omit<ApiAdapter, "mode">;
 
-// Derived aggregate for Resident Dashboard
+/** Derived aggregate for the Resident Dashboard. */
 export async function getCommunityStatus(): Promise<CommunityStatus> {
   const objects = await api.listObjects();
   return {
@@ -93,3 +108,6 @@ export async function getCommunityStatus(): Promise<CommunityStatus> {
     degraded_count: objects.filter((o) => o.status === "degraded").length,
   };
 }
+
+export type { ApiAdapter, ApiMode, EventsQuery, PlanAction, TimeseriesQuery } from "./adapter";
+export { ApiError, errorMessageKey, isApiError } from "./errors";

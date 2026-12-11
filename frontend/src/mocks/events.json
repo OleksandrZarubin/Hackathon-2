@@ -4,8 +4,13 @@
     "object_id": "hospital-b2",
     "code": "grid.outage",
     "severity": "critical",
-    "message": { "en": "Grid power lost", "uk": "Відключення від мережі" },
-    "params": { "duration_minutes": 65 },
+    "message": {
+      "en": "Grid power lost",
+      "uk": "Відключення від мережі"
+    },
+    "params": {
+      "duration_minutes": 65
+    },
     "raised_at": "2026-12-11T18:00:00Z",
     "resolved_at": null,
     "decision": null
@@ -15,8 +20,13 @@
     "object_id": "hospital-b2",
     "code": "battery.low_reserve",
     "severity": "warning",
-    "message": { "en": "Battery below 25% reserve", "uk": "АКБ нижче 25% резерву" },
-    "params": { "soc_pct": 24.0 },
+    "message": {
+      "en": "Battery below 25% reserve",
+      "uk": "АКБ нижче 25% резерву"
+    },
+    "params": {
+      "soc_pct": 24.0
+    },
     "raised_at": "2026-12-11T18:45:00Z",
     "resolved_at": null,
     "decision": null
@@ -26,10 +36,49 @@
     "object_id": "school-a1",
     "code": "grid.voltage_sag",
     "severity": "warning",
-    "message": { "en": "Voltage sag detected: 198V", "uk": "Просадка напруги: 198 В" },
-    "params": { "voltage_v": 198.0, "duration_ms": 450 },
+    "message": {
+      "en": "Voltage sag detected: 198V",
+      "uk": "Просадка напруги: 198 В"
+    },
+    "params": {
+      "voltage_v": 198.0,
+      "duration_ms": 450
+    },
     "raised_at": "2026-12-11T14:22:00Z",
     "resolved_at": "2026-12-11T14:22:01Z",
+    "decision": null
+  },
+  {
+    "id": "evt-004",
+    "object_id": "water-station-d4",
+    "code": "water.reserve_critical",
+    "severity": "critical",
+    "message": {
+      "en": "Reservoir below critical reserve",
+      "uk": "Резервуар нижче критичного резерву"
+    },
+    "params": {
+      "level_m3": 42.0,
+      "reserve_m3": 60.0
+    },
+    "raised_at": "2026-12-11T19:10:00Z",
+    "resolved_at": null,
+    "decision": null
+  },
+  {
+    "id": "evt-005",
+    "object_id": null,
+    "code": "simulation.started",
+    "severity": "info",
+    "message": {
+      "en": "Simulation started: Extended Outage",
+      "uk": "Симуляцію запущено: Тривале відключення"
+    },
+    "params": {
+      "scenario_id": "extended-outage"
+    },
+    "raised_at": "2026-12-11T17:55:00Z",
+    "resolved_at": null,
     "decision": null
   }
 ]

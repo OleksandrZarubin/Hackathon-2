@@ -1,82 +1,49 @@
 /**
  * Resident Dashboard — public community status board.
- * Functional skeleton; design will be applied once mockups arrive.
+ * F1 skeleton: data wiring only. Full view in F2, design in F5.
  */
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCommunityStatus } from "../../api/client";
-import type { CommunityStatus, ObjectSummary } from "../../types/api";
-
-function StatusBadge({ status }: { status: ObjectSummary["status"] }) {
-  const { t } = useTranslation();
-  const colors: Record<typeof status, string> = {
-    ok: "#22c55e",
-    degraded: "#f59e0b",
-    critical: "#ef4444",
-    offline: "#6b7280",
-  };
-  return (
-    <span style={{ color: colors[status], fontWeight: 600 }}>
-      {t(`common.status.${status}`)}
-    </span>
-  );
-}
+import QueryState from "../../components/QueryState";
+import { useApiQuery } from "../../hooks/useApiQuery";
+import { useLocalized } from "../../i18n/localized";
 
 export default function ResidentPage() {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language as "en" | "uk";
-  const [data, setData] = useState<CommunityStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    getCommunityStatus()
-      .then(setData)
-      .catch((e: Error) => setError(e.message));
-  }, []);
-
-  if (error) return <div style={{ padding: "2rem", color: "red" }}>{t("common.error")}: {error}</div>;
-  if (!data) return <div style={{ padding: "2rem" }}>{t("common.loading")}</div>;
+  const { t } = useTranslation();
+  const { loc } = useLocalized();
+  const { data, error, loading, refresh } = useApiQuery(getCommunityStatus, []);
 
   return (
-    <div style={{ padding: "2rem", maxWidth: 900, margin: "0 auto" }}>
+    <section className="page">
       <h1>{t("resident.title")}</h1>
-      <p style={{ color: "#6b7280" }}>{t("resident.subtitle")}</p>
-
-      <div style={{ display: "flex", gap: "2rem", margin: "1.5rem 0" }}>
-        <div>
-          <div style={{ fontSize: "2rem", fontWeight: 700 }}>{data.objects.length}</div>
-          <div style={{ color: "#6b7280" }}>{t("resident.totalObjects")}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: "2rem", fontWeight: 700, color: "#ef4444" }}>{data.critical_count}</div>
-          <div style={{ color: "#6b7280" }}>{t("resident.criticalAlerts")}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: "2rem", fontWeight: 700, color: "#f59e0b" }}>{data.degraded_count}</div>
-          <div style={{ color: "#6b7280" }}>{t("resident.degraded")}</div>
-        </div>
-      </div>
-
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
-            <th style={{ textAlign: "left", padding: "0.5rem" }}>{t("dispatcher.allObjects")}</th>
-            <th style={{ textAlign: "left", padding: "0.5rem" }}>Status</th>
-            <th style={{ textAlign: "left", padding: "0.5rem" }}>{t("dispatcher.autonomy")}</th>
-            <th style={{ textAlign: "left", padding: "0.5rem" }}>{t("dispatcher.alerts")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.objects.map((obj) => (
-            <tr key={obj.id} style={{ borderBottom: "1px solid #e5e7eb" }}>
-              <td style={{ padding: "0.5rem" }}>{obj.name[lang]}</td>
-              <td style={{ padding: "0.5rem" }}><StatusBadge status={obj.status} /></td>
-              <td style={{ padding: "0.5rem" }}>{obj.autonomy_hours.value} {obj.autonomy_hours.unit}</td>
-              <td style={{ padding: "0.5rem" }}>{obj.alerts > 0 ? <span style={{ color: "#ef4444" }}>{obj.alerts}</span> : 0}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+      <p className="muted">{t("resident.subtitle")}</p>
+      <QueryState loading={loading} error={error} hasData={data !== null} onRetry={refresh}>
+        {data && (
+          <>
+            <dl className="kpis">
+              <div>
+                <dt>{t("resident.totalObjects")}</dt>
+                <dd>{data.objects.length}</dd>
+              </div>
+              <div>
+                <dt>{t("resident.criticalAlerts")}</dt>
+                <dd>{data.critical_count}</dd>
+              </div>
+              <div>
+                <dt>{t("resident.degraded")}</dt>
+                <dd>{data.degraded_count}</dd>
+              </div>
+            </dl>
+            <ul className="plain-list">
+              {data.objects.map((o) => (
+                <li key={o.id}>
+                  {loc(o.name)} — <span className={`status status--${o.status}`}>{t(`common.status.${o.status}`)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </QueryState>
+    </section>
   );
 }

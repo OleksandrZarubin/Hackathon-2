@@ -1,6 +1,8 @@
 /**
  * API contract types — mirrors contracts/openapi.json.
- * Generated/updated by Developer 1 when backend models change.
+ * Keep in sync with the contract; see CLAUDE.md "When you change an API response shape".
+ *
+ * Types marked "frontend-local" are NOT part of the contract yet.
  */
 
 export type Slug = string;
@@ -18,6 +20,12 @@ export interface LocalizedText {
 export interface Quantity {
   value: number;
   unit: string;
+}
+
+export interface HealthResponse {
+  status: string;
+  version: string;
+  ts: string; // ISO-8601
 }
 
 // --- Dispatcher Dashboard ---
@@ -106,6 +114,38 @@ export interface SavedPlan {
   scenario_id: Slug;
   created_at: string;
   actions: Record<string, unknown>[];
+}
+
+/**
+ * Response bodies of simulation control endpoints.
+ * frontend-local: openapi.json declares these as 200 without a schema;
+ * shapes mirror the current backend skeleton.
+ */
+export interface StartSimulationResponse {
+  started: boolean;
+  scenario_id: Slug;
+}
+export interface StopSimulationResponse {
+  stopped: boolean;
+}
+export interface StepSimulationResponse {
+  sim_time: number;
+}
+export interface ResetSimulationResponse {
+  reset: boolean;
+}
+
+/**
+ * Scenario catalogue entry.
+ * frontend-local: no `GET /api/v1/scenarios` endpoint in the contract yet
+ * (proposal pending with Developer 1). The HTTP adapter falls back to a
+ * built-in catalogue until it exists.
+ */
+export interface ScenarioInfo {
+  id: Slug;
+  name: LocalizedText;
+  description: LocalizedText;
+  duration_minutes: number;
 }
 
 // --- Resident Dashboard (derived from ObjectSummary list) ---

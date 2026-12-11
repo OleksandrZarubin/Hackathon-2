@@ -1,81 +1,76 @@
-import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+/**
+ * Object Analytics — resources of one object, chosen from the dynamic object list.
+ * F1 skeleton: data wiring only. Charts, autonomy forecast and saving plan in F3.
+ */
+import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { ObjectDetail, ObjectSummary } from "../../types/api";
+import QueryState from "../../components/QueryState";
+import { useApiQuery } from "../../hooks/useApiQuery";
+import { useLocalized } from "../../i18n/localized";
 
 export default function AnalyticsPage() {
   const { objectId } = useParams<{ objectId: string }>();
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language as "en" | "uk";
+  const { t } = useTranslation();
+  const { loc } = useLocalized();
   const navigate = useNavigate();
-  const [objects, setObjects] = useState<ObjectSummary[]>([]);
-  const [detail, setDetail] = useState<ObjectDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.listObjects().then(setObjects).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!objectId) return;
-    setDetail(null);
-    api.getObject(objectId)
-      .then(setDetail)
-      .catch((e: Error) => setError(e.message));
-  }, [objectId]);
+  const objects = useApiQuery(() => api.listObjects(), []);
+  const detail = useApiQuery(() => api.getObject(objectId ?? ""), [objectId], { enabled: Boolean(objectId) });
 
   return (
-    <div style={{ padding: "2rem", maxWidth: 1000, margin: "0 auto" }}>
+    <section className="page">
       <h1>{t("analytics.title")}</h1>
-      <div style={{ marginBottom: "1rem" }}>
-        <select
-          value={objectId ?? ""}
-          onChange={(e) => navigate(`/analytics/${e.target.value}`)}
-        >
-          <option value="">— select object —</option>
-          {objects.map((o) => (
-            <option key={o.id} value={o.id}>{o.name[lang]}</option>
+      <label className="field">
+        <span>{t("analytics.selectObject")}</span>
+        <select value={objectId ?? ""} onChange={(e) => navigate(e.target.value ? `/analytics/${encodeURIComponent(e.target.value)}` : "/analytics")}>
+          <option value="">{t("common.notAvailable")}</option>
+          {objects.data?.map((o) => (
+            <option key={o.id} value={o.id}>
+              {loc(o.name)}
+            </option>
           ))}
         </select>
-      </div>
+      </label>
 
-      {error && <div style={{ color: "red" }}>{error}</div>}
-      {!objectId && <p style={{ color: "#6b7280" }}>Select an object from the dropdown.</p>}
-      {detail && (
-        <div>
-          <h2>{detail.name[lang]}</h2>
-          <p style={{ color: "#6b7280" }}>{detail.description[lang]}</p>
-          <h3>{t("analytics.resources")}</h3>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
-                <th style={{ textAlign: "left", padding: "0.5rem" }}>Resource</th>
-                <th style={{ textAlign: "left", padding: "0.5rem" }}>{t("analytics.level")}</th>
-                <th style={{ textAlign: "left", padding: "0.5rem" }}>{t("analytics.capacity")}</th>
-                <th style={{ textAlign: "left", padding: "0.5rem" }}>Trend</th>
-                <th style={{ textAlign: "left", padding: "0.5rem" }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.resources.map((r) => (
-                <tr key={r.resource_id} style={{ borderBottom: "1px solid #e5e7eb" }}>
-                  <td style={{ padding: "0.5rem" }}>{r.name[lang]}</td>
-                  <td style={{ padding: "0.5rem" }}>{r.level} {r.unit}</td>
-                  <td style={{ padding: "0.5rem" }}>{r.capacity !== null ? `${r.capacity} ${r.unit}` : "—"}</td>
-                  <td style={{ padding: "0.5rem" }}>{r.trend}</td>
-                  <td style={{ padding: "0.5rem" }}>{r.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {detail.timeseries.length === 0 && (
-            <p style={{ color: "#6b7280", marginTop: "1rem" }}>
-              Time series data will appear here once the simulator runs.
-            </p>
+      {!objectId ? (
+        <p className="muted">{t("analytics.selectPrompt")}</p>
+      ) : (
+        <QueryState loading={detail.loading} error={detail.error} hasData={detail.data !== null} onRetry={detail.refresh}>
+          {detail.data && (
+            <>
+              <h2>{loc(detail.data.name)}</h2>
+              <p className="muted">{loc(detail.data.description)}</p>
+              <h3>{t("analytics.resources")}</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t("analytics.resource")}</th>
+                    <th>{t("analytics.level")}</th>
+                    <th>{t("analytics.capacity")}</th>
+                    <th>{t("analytics.trend")}</th>
+                    <th>{t("analytics.status")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.data.resources.map((r) => (
+                    <tr key={r.resource_id}>
+                      <td>{loc(r.name)}</td>
+                      <td>
+                        {r.level} {r.unit}
+                      </td>
+                      <td>{r.capacity !== null ? `${r.capacity} ${r.unit}` : t("common.notAvailable")}</td>
+                      <td>{t(`common.trend.${r.trend}`)}</td>
+                      <td className={`status status--${r.status}`}>{t(`common.status.${r.status}`)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {detail.data.timeseries.length === 0 && <p className="muted">{t("analytics.timeseriesEmpty")}</p>}
+            </>
           )}
-        </div>
+        </QueryState>
       )}
-    </div>
+    </section>
   );
 }

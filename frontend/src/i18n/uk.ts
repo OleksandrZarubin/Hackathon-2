@@ -1,12 +1,21 @@
 import type { I18nNamespace } from "./en";
 
 const uk: I18nNamespace = {
+  app: {
+    name: "SEAC",
+    fullName: "Координатор енергетики та автономності",
+    skipToContent: "Перейти до змісту",
+    simulationNotice: "Лише симуляція — фізичні системи не керуються.",
+  },
   common: {
     loading: "Завантаження…",
     error: "Помилка",
+    retry: "Повторити",
     noData: "Немає даних",
+    notAvailable: "—",
+    lastUpdated: "Оновлено {{time}}",
     status: {
-      ok: "OK",
+      ok: "Норма",
       degraded: "Деградація",
       critical: "Критично",
       offline: "Офлайн",
@@ -16,13 +25,40 @@ const uk: I18nNamespace = {
       warning: "Попередження",
       critical: "Критично",
     },
+    trend: {
+      rising: "Зростає",
+      stable: "Стабільно",
+      falling: "Спадає",
+    },
+  },
+  errors: {
+    network: "Не вдається з'єднатися із сервером.",
+    timeout: "Сервер не відповів вчасно.",
+    notFound: "Запитаний ресурс не знайдено.",
+    http: "Помилка сервера ({{status}}).",
+    unknown: "Неочікувана помилка.",
+  },
+  apiMode: {
+    label: "Джерело даних",
+    mock: "Тестові дані",
+    http: "Живий API",
+  },
+  language: {
+    label: "Мова",
+    en: "English",
+    uk: "Українська",
   },
   nav: {
+    label: "Головна навігація",
     resident: "Статус громади",
     dispatcher: "Диспетчер",
     analytics: "Аналітика",
     events: "Журнал подій",
     demo: "Демо-панель",
+  },
+  notFound: {
+    title: "Сторінку не знайдено",
+    back: "Повернутися до статусу громади",
   },
   resident: {
     title: "Статус енергопостачання громади",
@@ -34,21 +70,32 @@ const uk: I18nNamespace = {
   dispatcher: {
     title: "Диспетчерська панель",
     allObjects: "Всі об'єкти",
+    object: "Об'єкт",
+    category: "Категорія",
+    status: "Стан",
     autonomy: "Автономність",
     alerts: "Сповіщення",
+    open: "Відкрити аналітику",
   },
   analytics: {
-    title: "Аналітика об'єкту",
+    title: "Аналітика об'єкта",
+    selectObject: "Оберіть об'єкт",
+    selectPrompt: "Оберіть об'єкт, щоб переглянути його ресурси.",
     resources: "Ресурси",
+    resource: "Ресурс",
     timeseries: "Часові ряди",
+    timeseriesEmpty: "Часові ряди з'являться після запуску симулятора.",
     level: "Рівень",
     capacity: "Ємність",
+    trend: "Тренд",
+    status: "Стан",
   },
   events: {
     title: "Журнал подій",
     code: "Код",
     object: "Об'єкт",
     severity: "Серйозність",
+    message: "Повідомлення",
     raised: "Виникло",
     resolved: "Вирішено",
     decision: "Рішення",
@@ -61,10 +108,13 @@ const uk: I18nNamespace = {
     stop: "Стоп",
     reset: "Скинути",
     step: "Крок",
+    state: "Стан",
     simTime: "Час симуляції",
     realTime: "Реальний час",
     running: "Запущено",
     stopped: "Зупинено",
+    minutes: "{{value}} хв",
+    seconds: "{{value}} с",
   },
 };
 

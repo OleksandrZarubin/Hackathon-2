@@ -154,7 +154,10 @@
             }
           }
         },
-        "responses": { "200": { "description": "Started" } }
+        "responses": {
+          "200": { "description": "Started" },
+          "404": { "description": "Unknown scenario_id" }
+        }
       }
     },
     "/api/v1/simulation/stop": {

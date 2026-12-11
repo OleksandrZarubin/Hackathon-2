@@ -1,7 +1,10 @@
 """Demo Control Panel API — scenario management, step/stop/reset."""
 from __future__ import annotations
+
 from fastapi import APIRouter, Body, HTTPException
+
 from ..models.api import SavedPlan, SimulationStatus
+from ..scenarios import ScenarioNotFoundError
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
@@ -15,7 +18,10 @@ async def simulation_status() -> SimulationStatus:
 @router.post("/start")
 async def start_simulation(scenario_id: str = Body(..., embed=True)) -> dict:
     from ..simulator import sim_engine
-    sim_engine.start(scenario_id)
+    try:
+        sim_engine.start(scenario_id)
+    except ScenarioNotFoundError:
+        raise HTTPException(404, f"Scenario '{scenario_id}' not found")
     return {"started": True, "scenario_id": scenario_id}
 
 

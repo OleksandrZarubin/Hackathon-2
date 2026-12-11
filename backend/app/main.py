@@ -1,22 +1,27 @@
 """SEAC FastAPI application entry point."""
 from __future__ import annotations
 
+import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.events import router as events_router
 from .api.health import router as health_router
 from .api.objects import router as objects_router
-from .api.events import router as events_router
 from .api.simulation import router as simulation_router
 from .registry import object_registry
+from .scenarios import scenario_registry
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     object_registry.load()
+    scenario_registry.load()
     yield
 
 

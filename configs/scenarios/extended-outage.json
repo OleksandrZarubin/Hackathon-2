@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "extended-outage",
+  "name": { "en": "Extended Outage", "uk": "Тривале відключення" },
+  "description": {
+    "en": "A multi-hour grid blackout. The generator starts and the battery is managed; the optimizer is expected to propose a load-shedding plan.",
+    "uk": "Багатогодинне відключення мережі. Запускається генератор, керується акумулятор; оптимізатор має запропонувати план відключення навантажень."
+  },
+  "duration_minutes": 480,
+  "step_seconds": 60,
+  "seed": 3,
+  "events": [
+    {
+      "at_minute": 10,
+      "duration_minutes": 460,
+      "type": "grid.outage",
+      "target": "grid-ac",
+      "params": {}
+    }
+  ]
+}

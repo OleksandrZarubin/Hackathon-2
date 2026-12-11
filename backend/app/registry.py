@@ -5,9 +5,8 @@ The real Digital Twin Simulator (Developer 1) replaces the stub methods.
 from __future__ import annotations
 
 import json
-import time
+import logging
 from pathlib import Path
-from datetime import datetime, timezone
 
 from .models.api import (
     AlertItem,
@@ -16,12 +15,19 @@ from .models.api import (
     ResourceState,
     TimeSeriesChannel,
 )
-from .models.common import HealthStatus, LocalizedText, Quantity
+from .models.common import Quantity
 from .models.object_config import ObjectConfig
+from .status import object_status, resource_status
 
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]  # repo root
 CONFIGS_DIR = ROOT / "configs" / "objects"
+
+# TODO(B3): a real autonomy forecast needs the Autonomy Forecast Engine, which
+# in turn needs the physics models (B2). Until then there is no honest value
+# to report here, so object loading/validation (B1) does not attempt one.
+_AUTONOMY_HOURS_PLACEHOLDER = Quantity(value=24.0, unit="h")
 
 
 class ObjectRegistry:
@@ -31,13 +37,17 @@ class ObjectRegistry:
         self._configs = {}
         if not CONFIGS_DIR.exists():
             return
-        for p in CONFIGS_DIR.glob("*.json"):
+        for p in sorted(CONFIGS_DIR.glob("*.json")):
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
                 cfg = ObjectConfig.model_validate(data)
-                self._configs[cfg.id] = cfg
-            except Exception as exc:  # noqa: BLE001
-                print(f"[registry] skip {p.name}: {exc}")
+            except Exception as exc:  # noqa: BLE001 — isolate one bad file from the rest
+                logger.warning("skip %s: %s", p.name, exc)
+                continue
+            if cfg.id in self._configs:
+                logger.warning("skip %s: duplicate object id '%s' (already loaded)", p.name, cfg.id)
+                continue
+            self._configs[cfg.id] = cfg
 
     def list_summaries(self) -> list[ObjectSummary]:
         return [
@@ -45,8 +55,8 @@ class ObjectRegistry:
                 id=cfg.id,
                 name=cfg.name,
                 category=cfg.category,
-                status=HealthStatus.ok,
-                autonomy_hours=Quantity(value=24.0, unit="h"),
+                status=object_status(cfg),
+                autonomy_hours=_AUTONOMY_HOURS_PLACEHOLDER,
                 alerts=0,
             )
             for cfg in self._configs.values()
@@ -61,8 +71,8 @@ class ObjectRegistry:
             name=cfg.name,
             description=cfg.description,
             category=cfg.category,
-            status=HealthStatus.ok,
-            autonomy_hours=Quantity(value=24.0, unit="h"),
+            status=object_status(cfg),
+            autonomy_hours=_AUTONOMY_HOURS_PLACEHOLDER,
             resources=[
                 ResourceState(
                     resource_id=r.id,
@@ -70,7 +80,7 @@ class ObjectRegistry:
                     unit=r.unit,
                     level=r.initial_level if r.initial_level is not None else 0.0,
                     capacity=r.capacity,
-                    status=HealthStatus.ok,
+                    status=resource_status(r),
                 )
                 for r in cfg.resources
             ],

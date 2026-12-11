@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "id": "normal-day",
+  "name": { "en": "Normal Day", "uk": "Звичайний день" },
+  "description": {
+    "en": "Baseline 24-hour day with grid power available and normal solar generation. No faults injected.",
+    "uk": "Базова доба з наявним мережевим живленням і звичайною сонячною генерацією. Без аварійних подій."
+  },
+  "duration_minutes": 1440,
+  "step_seconds": 60,
+  "seed": 1,
+  "events": []
+}

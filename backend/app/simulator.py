@@ -1,7 +1,9 @@
-"""Simulation engine stub.
+"""Simulation lifecycle/state tracking.
 
-The Digital Twin Simulator (Developer 1) replaces the stub with real physics.
-This module must remain importable at startup so routers wire up correctly.
+This tracks run/stop/step/reset state and the selected scenario's own
+schedule (step_seconds, duration_minutes). It does not run any physics —
+applying a scenario's events to resource states is the Digital Twin
+Simulator's job (Phase B2) and is not implemented here.
 """
 from __future__ import annotations
 
@@ -9,12 +11,14 @@ import time
 from datetime import datetime, timezone
 
 from .models.api import SavedPlan, SimulationStatus
+from .models.scenario import Scenario
+from .scenarios import scenario_registry
 
 
 class SimulationEngine:
     def __init__(self) -> None:
         self._running = False
-        self._scenario_id: str | None = None
+        self._scenario: Scenario | None = None
         self._sim_time: float = 0.0
         self._start_wall: float | None = None
         self._plans: list[SavedPlan] = []
@@ -22,7 +26,7 @@ class SimulationEngine:
     def status(self) -> SimulationStatus:
         real_time = (time.monotonic() - self._start_wall) if self._start_wall else 0.0
         return SimulationStatus(
-            scenario_id=self._scenario_id,
+            scenario_id=self._scenario.id if self._scenario else None,
             running=self._running,
             sim_time=self._sim_time,
             real_time=real_time,
@@ -30,7 +34,9 @@ class SimulationEngine:
         )
 
     def start(self, scenario_id: str) -> None:
-        self._scenario_id = scenario_id
+        """Start a scenario. Raises ScenarioNotFoundError for an unknown id."""
+        scenario = scenario_registry.get(scenario_id)
+        self._scenario = scenario
         self._running = True
         self._sim_time = 0.0
         self._start_wall = time.monotonic()
@@ -39,13 +45,17 @@ class SimulationEngine:
         self._running = False
 
     def step(self) -> dict:
-        if self._running:
-            self._sim_time += 1.0
-        return {"sim_time": self._sim_time}
+        """Advance sim_time by the scenario's own step_seconds; stop at duration_minutes."""
+        if self._running and self._scenario is not None:
+            self._sim_time += self._scenario.step_seconds / 60.0
+            if self._sim_time >= self._scenario.duration_minutes:
+                self._sim_time = float(self._scenario.duration_minutes)
+                self._running = False
+        return {"sim_time": self._sim_time, "running": self._running}
 
     def reset(self) -> None:
         self._running = False
-        self._scenario_id = None
+        self._scenario = None
         self._sim_time = 0.0
         self._start_wall = None
 
@@ -53,7 +63,7 @@ class SimulationEngine:
         import uuid
         plan = SavedPlan(
             plan_id=str(uuid.uuid4()),
-            scenario_id=self._scenario_id or "unknown",
+            scenario_id=(self._scenario.id if self._scenario else "unknown"),
             created_at=datetime.now(timezone.utc),
             actions=actions,
         )

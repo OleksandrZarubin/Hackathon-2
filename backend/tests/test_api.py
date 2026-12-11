@@ -80,13 +80,16 @@ async def test_simulation_status(client):
 
 @pytest.mark.anyio
 async def test_simulation_start_stop_reset(client):
-    r = await client.post("/api/v1/simulation/start", json={"scenario_id": "normal-day"})
+    r = await client.post(
+        "/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"}
+    )
     assert r.status_code == 200
     assert r.json()["started"] is True
 
     r = await client.get("/api/v1/simulation/status")
     assert r.json()["running"] is True
     assert r.json()["scenario_id"] == "normal-day"
+    assert r.json()["object_id"] == "school-a1"
 
     r = await client.post("/api/v1/simulation/stop")
     assert r.status_code == 200
@@ -100,15 +103,64 @@ async def test_simulation_start_stop_reset(client):
 
 @pytest.mark.anyio
 async def test_simulation_start_unknown_scenario_returns_404(client):
-    r = await client.post("/api/v1/simulation/start", json={"scenario_id": "no-such-scenario"})
+    r = await client.post(
+        "/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "no-such-scenario"}
+    )
+    assert r.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_simulation_start_unknown_object_returns_404(client):
+    r = await client.post(
+        "/api/v1/simulation/start", json={"object_id": "no-such-object", "scenario_id": "normal-day"}
+    )
     assert r.status_code == 404
 
 
 @pytest.mark.anyio
 async def test_simulation_step_advances_sim_time(client):
-    await client.post("/api/v1/simulation/start", json={"scenario_id": "voltage-sag"})
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "voltage-sag"})
     r = await client.post("/api/v1/simulation/step")
     assert r.status_code == 200
     body = r.json()
     assert body["sim_time"] == pytest.approx(1.0)  # voltage-sag step_seconds=60 -> 1 minute
     assert body["running"] is True
+
+
+@pytest.mark.anyio
+async def test_timeseries_returns_real_telemetry_after_steps(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    for _ in range(5):
+        await client.post("/api/v1/simulation/step")
+
+    r = await client.get("/api/v1/objects/school-a1/timeseries")
+    assert r.status_code == 200
+    channels = {c["resource_id"]: c for c in r.json()}
+    assert "voltage_v" in channels
+    assert len(channels["voltage_v"]["data"]) == 5
+    assert [p["ts"] for p in channels["voltage_v"]["data"]] == [1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+@pytest.mark.anyio
+async def test_object_detail_reflects_live_simulation_not_static_snapshot(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    for _ in range(15):  # outage starts at minute 10
+        await client.post("/api/v1/simulation/step")
+
+    r = await client.get("/api/v1/objects/school-a1")
+    body = r.json()
+    battery = next(res for res in body["resources"] if res["resource_id"] == "battery-dc")
+    assert battery["level"] < 85.0  # discharged below its static initial_level
+    assert body["autonomy_hours"] is None  # not fabricated — Phase B3 limitation, documented
+
+
+@pytest.mark.anyio
+async def test_reset_discards_live_state_and_restores_static_snapshot(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "extended-outage"})
+    for _ in range(15):
+        await client.post("/api/v1/simulation/step")
+    await client.post("/api/v1/simulation/reset")
+
+    r = await client.get("/api/v1/objects/school-a1")
+    battery = next(res for res in r.json()["resources"] if res["resource_id"] == "battery-dc")
+    assert battery["level"] == 85.0  # back to the config's static initial_level

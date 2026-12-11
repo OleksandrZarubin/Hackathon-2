@@ -15,7 +15,6 @@ from .models.api import (
     ResourceState,
     TimeSeriesChannel,
 )
-from .models.common import Quantity
 from .models.object_config import ObjectConfig
 from .status import object_status, resource_status
 
@@ -24,10 +23,10 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[2]  # repo root
 CONFIGS_DIR = ROOT / "configs" / "objects"
 
-# TODO(B3): a real autonomy forecast needs the Autonomy Forecast Engine, which
-# in turn needs the physics models (B2). Until then there is no honest value
-# to report here, so object loading/validation (B1) does not attempt one.
-_AUTONOMY_HOURS_PLACEHOLDER = Quantity(value=24.0, unit="h")
+# autonomy_hours is reported as None (not a fabricated number) until the
+# Autonomy Forecast Engine (Phase B3) exists — see ObjectSummary/ObjectDetail
+# in app/models/api.py, which make the field explicitly optional for this
+# reason.
 
 
 class ObjectRegistry:
@@ -56,11 +55,14 @@ class ObjectRegistry:
                 name=cfg.name,
                 category=cfg.category,
                 status=object_status(cfg),
-                autonomy_hours=_AUTONOMY_HOURS_PLACEHOLDER,
+                autonomy_hours=None,
                 alerts=0,
             )
             for cfg in self._configs.values()
         ]
+
+    def get_config(self, object_id: str) -> ObjectConfig | None:
+        return self._configs.get(object_id)
 
     def get_detail(self, object_id: str) -> ObjectDetail | None:
         cfg = self._configs.get(object_id)
@@ -72,7 +74,7 @@ class ObjectRegistry:
             description=cfg.description,
             category=cfg.category,
             status=object_status(cfg),
-            autonomy_hours=_AUTONOMY_HOURS_PLACEHOLDER,
+            autonomy_hours=None,
             resources=[
                 ResourceState(
                     resource_id=r.id,

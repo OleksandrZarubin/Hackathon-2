@@ -144,19 +144,27 @@
     "/api/v1/simulation/start": {
       "post": {
         "operationId": "start_simulation",
-        "summary": "Start simulation with selected scenario",
+        "summary": "Start simulation for a chosen object + scenario",
         "tags": ["simulation"],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "type": "object", "required": ["scenario_id"], "properties": { "scenario_id": { "type": "string" } } }
+              "schema": {
+                "type": "object",
+                "required": ["object_id", "scenario_id"],
+                "properties": {
+                  "object_id": { "type": "string" },
+                  "scenario_id": { "type": "string" },
+                  "speed_factor": { "type": "number", "default": 1.0, "description": "Simulation speed multiplier; informational for Phase B2 (no autoplay loop yet)." }
+                }
+              }
             }
           }
         },
         "responses": {
           "200": { "description": "Started" },
-          "404": { "description": "Unknown scenario_id" }
+          "404": { "description": "Unknown object_id or scenario_id" }
         }
       }
     },
@@ -220,13 +228,16 @@
       },
       "ObjectSummary": {
         "type": "object",
-        "required": ["id", "name", "category", "status", "autonomy_hours", "alerts"],
+        "required": ["id", "name", "category", "status", "alerts"],
         "properties": {
           "id": { "type": "string" },
           "name": { "$ref": "#/components/schemas/LocalizedText" },
           "category": { "type": "string" },
           "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
-          "autonomy_hours": { "$ref": "#/components/schemas/Quantity" },
+          "autonomy_hours": {
+            "oneOf": [{ "$ref": "#/components/schemas/Quantity" }, { "type": "null" }],
+            "description": "null until the Autonomy Forecast Engine (Phase B3) exists. Was a fake constant 24h in Phase B1 — now explicitly absent instead of invented."
+          },
           "alerts": { "type": "integer" }
         }
       },
@@ -276,14 +287,17 @@
       },
       "ObjectDetail": {
         "type": "object",
-        "required": ["id", "name", "description", "category", "status", "autonomy_hours", "resources", "timeseries", "alerts"],
+        "required": ["id", "name", "description", "category", "status", "resources", "timeseries", "alerts"],
         "properties": {
           "id": { "type": "string" },
           "name": { "$ref": "#/components/schemas/LocalizedText" },
           "description": { "$ref": "#/components/schemas/LocalizedText" },
           "category": { "type": "string" },
           "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
-          "autonomy_hours": { "$ref": "#/components/schemas/Quantity" },
+          "autonomy_hours": {
+            "oneOf": [{ "$ref": "#/components/schemas/Quantity" }, { "type": "null" }],
+            "description": "null until the Autonomy Forecast Engine (Phase B3) exists."
+          },
           "resources": { "type": "array", "items": { "$ref": "#/components/schemas/ResourceState" } },
           "timeseries": { "type": "array", "items": { "$ref": "#/components/schemas/TimeSeriesChannel" } },
           "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/AlertItem" } }
@@ -308,6 +322,7 @@
         "type": "object",
         "required": ["running", "sim_time", "real_time", "speed_factor"],
         "properties": {
+          "object_id": { "type": ["string", "null"] },
           "scenario_id": { "type": ["string", "null"] },
           "running": { "type": "boolean" },
           "sim_time": { "type": "number" },

@@ -20,30 +20,37 @@ _SEVERITY_ORDER: dict[HealthStatus, int] = {
 }
 
 
-def resource_status(resource: Resource) -> HealthStatus:
-    """Classify a single resource from its configured level, with no simulation input.
+def classify_level(level: float | None, reserve_level: float | None) -> HealthStatus:
+    """Classify any single level against a resource's own reserve_level.
 
-    Only ``reserve_level`` is an honest signal here: it is the one threshold
-    the schema itself defines for a resource. There is no schema-level
-    "critical" threshold for a bare resource (that needs sensor normal_min/
-    normal_max or the anomaly detector — see Phase B5), and a flow-type
-    resource such as instantaneous solar output can legitimately read 0
-    without anything being wrong, so a zero level is never classified as
-    critical here.
+    Only ``reserve_level`` is an honest signal here: it is the one
+    threshold the schema itself defines for a resource. There is no
+    schema-level "critical" threshold for a bare resource (that needs
+    sensor normal_min/normal_max or the anomaly detector — see Phase B5),
+    and a flow-type resource such as instantaneous solar output can
+    legitimately read 0 without anything being wrong, so a low level is
+    never classified as critical here — only degraded.
     """
-    level = resource.initial_level
-    if level is None or resource.reserve_level is None:
+    if level is None or reserve_level is None:
         return HealthStatus.ok
-    if level <= resource.reserve_level:
+    if level <= reserve_level:
         return HealthStatus.degraded
     return HealthStatus.ok
 
 
-def object_status(cfg: ObjectConfig) -> HealthStatus:
-    """Worst resource status across the object, by severity order."""
+def resource_status(resource: Resource) -> HealthStatus:
+    """Classify a single resource from its configured (static) level."""
+    return classify_level(resource.initial_level, resource.reserve_level)
+
+
+def worst_status(statuses: list[HealthStatus]) -> HealthStatus:
     worst = HealthStatus.ok
-    for r in cfg.resources:
-        s = resource_status(r)
+    for s in statuses:
         if _SEVERITY_ORDER[s] > _SEVERITY_ORDER[worst]:
             worst = s
     return worst
+
+
+def object_status(cfg: ObjectConfig) -> HealthStatus:
+    """Worst resource status across the object, by severity order."""
+    return worst_status([resource_status(r) for r in cfg.resources])

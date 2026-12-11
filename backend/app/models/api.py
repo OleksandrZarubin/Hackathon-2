@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field
 
-from .common import Code, HealthStatus, LocalizedText, Priority, Quantity, Severity, Slug, StrictModel
+from .common import (
+    Code,
+    HealthStatus,
+    LocalizedText,
+    Quantity,
+    Severity,
+    Slug,
+    StrictModel,
+)
 
 
 class ObjectSummary(StrictModel):
@@ -16,7 +25,10 @@ class ObjectSummary(StrictModel):
     name: LocalizedText
     category: str
     status: HealthStatus
-    autonomy_hours: Quantity
+    autonomy_hours: Quantity | None = Field(
+        default=None,
+        description="null until the Autonomy Forecast Engine (Phase B3) is implemented.",
+    )
     alerts: int = Field(ge=0)
 
 
@@ -58,7 +70,10 @@ class ObjectDetail(StrictModel):
     description: LocalizedText
     category: str
     status: HealthStatus
-    autonomy_hours: Quantity
+    autonomy_hours: Quantity | None = Field(
+        default=None,
+        description="null until the Autonomy Forecast Engine (Phase B3) is implemented.",
+    )
     resources: list[ResourceState]
     timeseries: list[TimeSeriesChannel]
     alerts: list[AlertItem]
@@ -77,6 +92,7 @@ class EventJournalEntry(StrictModel):
 
 
 class SimulationStatus(StrictModel):
+    object_id: Slug | None = None
     scenario_id: Slug | None
     running: bool
     sim_time: float = Field(description="Simulated minutes from scenario start.")
@@ -89,7 +105,3 @@ class SavedPlan(StrictModel):
     scenario_id: Slug
     created_at: datetime
     actions: list[dict]
-
-
-from typing import Literal  # noqa: E402  (Literal used above, import below to avoid F821)
-

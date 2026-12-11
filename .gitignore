@@ -1,0 +1,47 @@
+# ── Python ───────────────────────────────────────────────
+backend/.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+.ruff_cache/
+.mypy_cache/
+
+# ── Environment & secrets ────────────────────────────────
+.env
+.env.local
+.env.*.local
+*.env
+
+# ── Databases & data artifacts ───────────────────────────
+*.db
+*.sqlite3
+data/*.csv
+data/*.parquet
+data/raw/
+data/processed/
+
+# ── Node / frontend ──────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# ── OS & editor ──────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── Test / coverage ──────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml

@@ -1,0 +1,35 @@
+[
+  {
+    "id": "evt-001",
+    "object_id": "hospital-b2",
+    "code": "grid.outage",
+    "severity": "critical",
+    "message": { "en": "Grid power lost", "uk": "Відключення від мережі" },
+    "params": { "duration_minutes": 65 },
+    "raised_at": "2026-12-11T18:00:00Z",
+    "resolved_at": null,
+    "decision": null
+  },
+  {
+    "id": "evt-002",
+    "object_id": "hospital-b2",
+    "code": "battery.low_reserve",
+    "severity": "warning",
+    "message": { "en": "Battery below 25% reserve", "uk": "АКБ нижче 25% резерву" },
+    "params": { "soc_pct": 24.0 },
+    "raised_at": "2026-12-11T18:45:00Z",
+    "resolved_at": null,
+    "decision": null
+  },
+  {
+    "id": "evt-003",
+    "object_id": "school-a1",
+    "code": "grid.voltage_sag",
+    "severity": "warning",
+    "message": { "en": "Voltage sag detected: 198V", "uk": "Просадка напруги: 198 В" },
+    "params": { "voltage_v": 198.0, "duration_ms": 450 },
+    "raised_at": "2026-12-11T14:22:00Z",
+    "resolved_at": "2026-12-11T14:22:01Z",
+    "decision": null
+  }
+]

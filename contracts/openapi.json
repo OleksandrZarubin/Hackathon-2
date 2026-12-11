@@ -1,0 +1,327 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SEAC API",
+    "version": "0.1.0",
+    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1."
+  },
+  "servers": [{ "url": "http://localhost:8000", "description": "Local dev" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Service health check",
+        "tags": ["health"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/objects": {
+      "get": {
+        "operationId": "list_objects",
+        "summary": "List all community objects (Dispatcher Dashboard)",
+        "tags": ["objects"],
+        "responses": {
+          "200": {
+            "description": "Object summaries",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ObjectSummary" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/objects/{object_id}": {
+      "get": {
+        "operationId": "get_object",
+        "summary": "Object detail with current resource states (Object Analytics)",
+        "tags": ["objects"],
+        "parameters": [
+          { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Object detail",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ObjectDetail" } }
+            }
+          },
+          "404": { "description": "Not found" }
+        }
+      }
+    },
+    "/api/v1/objects/{object_id}/timeseries": {
+      "get": {
+        "operationId": "get_timeseries",
+        "summary": "Historical time series for one object",
+        "tags": ["objects"],
+        "parameters": [
+          { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "resource", "in": "query", "schema": { "type": "string" } },
+          { "name": "since", "in": "query", "schema": { "type": "number" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Time series channels",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/TimeSeriesChannel" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/objects/{object_id}/alerts": {
+      "get": {
+        "operationId": "get_object_alerts",
+        "summary": "Active alerts for one object",
+        "tags": ["objects"],
+        "parameters": [
+          { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert list",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/AlertItem" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "operationId": "list_events",
+        "summary": "Event Journal",
+        "tags": ["events"],
+        "parameters": [
+          { "name": "object_id", "in": "query", "schema": { "type": "string" } },
+          { "name": "severity", "in": "query", "schema": { "type": "string", "enum": ["info", "warning", "critical"] } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event list",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/EventJournalEntry" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulation/status": {
+      "get": {
+        "operationId": "simulation_status",
+        "summary": "Current simulation state (Demo Control Panel)",
+        "tags": ["simulation"],
+        "responses": {
+          "200": {
+            "description": "Simulation status",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SimulationStatus" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulation/start": {
+      "post": {
+        "operationId": "start_simulation",
+        "summary": "Start simulation with selected scenario",
+        "tags": ["simulation"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["scenario_id"], "properties": { "scenario_id": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Started" } }
+      }
+    },
+    "/api/v1/simulation/stop": {
+      "post": { "operationId": "stop_simulation", "summary": "Stop simulation", "tags": ["simulation"],
+        "responses": { "200": { "description": "Stopped" } } }
+    },
+    "/api/v1/simulation/step": {
+      "post": { "operationId": "step_simulation", "summary": "Advance one step", "tags": ["simulation"],
+        "responses": { "200": { "description": "Stepped" } } }
+    },
+    "/api/v1/simulation/reset": {
+      "post": { "operationId": "reset_simulation", "summary": "Reset simulation", "tags": ["simulation"],
+        "responses": { "200": { "description": "Reset" } } }
+    },
+    "/api/v1/simulation/plan/save": {
+      "post": {
+        "operationId": "save_plan",
+        "summary": "Save operator plan to journal",
+        "tags": ["simulation"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "type": "array", "items": { "type": "object" } } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved plan",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SavedPlan" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "version": { "type": "string" },
+          "ts": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LocalizedText": {
+        "type": "object",
+        "required": ["en", "uk"],
+        "properties": {
+          "en": { "type": "string" },
+          "uk": { "type": "string" }
+        }
+      },
+      "Quantity": {
+        "type": "object",
+        "required": ["value", "unit"],
+        "properties": {
+          "value": { "type": "number" },
+          "unit": { "type": "string" }
+        }
+      },
+      "ObjectSummary": {
+        "type": "object",
+        "required": ["id", "name", "category", "status", "autonomy_hours", "alerts"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "$ref": "#/components/schemas/LocalizedText" },
+          "category": { "type": "string" },
+          "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
+          "autonomy_hours": { "$ref": "#/components/schemas/Quantity" },
+          "alerts": { "type": "integer" }
+        }
+      },
+      "AlertItem": {
+        "type": "object",
+        "required": ["id", "object_id", "code", "severity", "message", "raised_at", "acknowledged"],
+        "properties": {
+          "id": { "type": "string" },
+          "object_id": { "type": "string" },
+          "code": { "type": "string" },
+          "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+          "message": { "$ref": "#/components/schemas/LocalizedText" },
+          "raised_at": { "type": "string", "format": "date-time" },
+          "acknowledged": { "type": "boolean" }
+        }
+      },
+      "ResourceState": {
+        "type": "object",
+        "required": ["resource_id", "name", "unit", "level", "status", "trend"],
+        "properties": {
+          "resource_id": { "type": "string" },
+          "name": { "$ref": "#/components/schemas/LocalizedText" },
+          "unit": { "type": "string" },
+          "level": { "type": "number" },
+          "capacity": { "type": ["number", "null"] },
+          "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
+          "trend": { "type": "string", "enum": ["rising", "stable", "falling"] }
+        }
+      },
+      "TimeSeriesPoint": {
+        "type": "object",
+        "required": ["ts", "value"],
+        "properties": {
+          "ts": { "type": "number", "description": "Unix epoch seconds" },
+          "value": { "type": "number" }
+        }
+      },
+      "TimeSeriesChannel": {
+        "type": "object",
+        "required": ["resource_id", "quantity", "unit", "data"],
+        "properties": {
+          "resource_id": { "type": "string" },
+          "quantity": { "type": "string" },
+          "unit": { "type": "string" },
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/TimeSeriesPoint" } }
+        }
+      },
+      "ObjectDetail": {
+        "type": "object",
+        "required": ["id", "name", "description", "category", "status", "autonomy_hours", "resources", "timeseries", "alerts"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "$ref": "#/components/schemas/LocalizedText" },
+          "description": { "$ref": "#/components/schemas/LocalizedText" },
+          "category": { "type": "string" },
+          "status": { "type": "string", "enum": ["ok", "degraded", "critical", "offline"] },
+          "autonomy_hours": { "$ref": "#/components/schemas/Quantity" },
+          "resources": { "type": "array", "items": { "$ref": "#/components/schemas/ResourceState" } },
+          "timeseries": { "type": "array", "items": { "$ref": "#/components/schemas/TimeSeriesChannel" } },
+          "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/AlertItem" } }
+        }
+      },
+      "EventJournalEntry": {
+        "type": "object",
+        "required": ["id", "code", "severity", "message", "params", "raised_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "object_id": { "type": ["string", "null"] },
+          "code": { "type": "string" },
+          "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+          "message": { "$ref": "#/components/schemas/LocalizedText" },
+          "params": { "type": "object" },
+          "raised_at": { "type": "string", "format": "date-time" },
+          "resolved_at": { "type": ["string", "null"], "format": "date-time" },
+          "decision": { "type": ["string", "null"] }
+        }
+      },
+      "SimulationStatus": {
+        "type": "object",
+        "required": ["running", "sim_time", "real_time", "speed_factor"],
+        "properties": {
+          "scenario_id": { "type": ["string", "null"] },
+          "running": { "type": "boolean" },
+          "sim_time": { "type": "number" },
+          "real_time": { "type": "number" },
+          "speed_factor": { "type": "number" }
+        }
+      },
+      "SavedPlan": {
+        "type": "object",
+        "required": ["plan_id", "scenario_id", "created_at", "actions"],
+        "properties": {
+          "plan_id": { "type": "string" },
+          "scenario_id": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "actions": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  }
+}

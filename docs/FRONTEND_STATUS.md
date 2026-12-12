@@ -10,13 +10,24 @@
 > - `"card"`: pastel wash on the left hero card. `"scene"`, `"demoHead"`, `"demoCorner"`: quiet versions for Demo, without RGB dots or pointer; nothing moves behind numbers or charts.
 > - Pointer: two followers with different lag, mouse only. Pauses off-screen; one still picture under `prefers-reduced-motion`.
 > - Measured in Chromium at 1920 px (production build, mock data): 60 fps on both pages; main thread about 14 % on Main, 6 % on Demo, 0 % when scrolled away. Lowest text contrast seen on the hero card 4.5:1. No horizontal scroll at 390 and 820 px. 171/171 tests.
-> - Not checked: a real phone, Safari, Firefox, Demo with the real backend.
+> - Cleanup checked in Chromium: no frame loops, canvas writes or listeners are left after scrolling away or leaving the page; five Main ↔ Demo round trips accumulate nothing.
 >
 > Recording (35 s, real time): [`media/living-energy-field.webm`](media/living-energy-field.webm).
 >
 > Phone overflow fixed: no horizontal scroll at 360, 375, 390 and 430 px (EN/UK, all pages, operator and public mode).
 >
 > Open: `MOTION_DESIGN_REPORT.md` is not written; other pages are not yet reviewed in the new look.
+
+## Not verified yet
+
+As of 2026-12-12, the living colour field and the latest layout fixes were checked **only in desktop Chromium**, with phone widths emulated by resizing the window, and Demo on mock data or without a backend.
+
+| Not checked | What to look at |
+|---|---|
+| Real phones and tablets | Smoothness and battery use of the field, header and burger at 360–430 px, touch |
+| Safari (macOS, iOS) | RGB dot masks, canvas scaling, select dropdown |
+| Firefox | Same; the select falls back to the native list |
+| Demo with the real backend | All scenarios, plan and comparison after `4279388`; last run on API 0.4.0 was before the living field |
 
 ## Stage plan
 

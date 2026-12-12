@@ -65,7 +65,7 @@ export default function AppLayout({ mode }: { mode: AppMode }) {
             {!onMain && <ApiModeBadge />}
             <LanguageSwitcher />
             {onMain ? (
-              <DemoLink mode={mode} className="button button--primary arrow-link" />
+              <DemoLink mode={mode} className={`button button--primary arrow-link ${mode === "public" ? "hide-narrow" : ""}`} />
             ) : (
               <button type="button" className="button--icon" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => setSettings(true)}>
                 <img src={gear} alt="" className="gear" />

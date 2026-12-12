@@ -78,4 +78,5 @@
   .workspace__object { justify-self: stretch; width: auto; }
   .metrics { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
   .metric { min-height: 7rem; }
+  .scene-state { flex: 0 1 auto; }
 }

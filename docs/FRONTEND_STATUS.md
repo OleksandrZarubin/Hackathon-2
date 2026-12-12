@@ -4,9 +4,15 @@
 
 > ▶ **Resumed on 2026-12-12 (evening).** API 0.4.0 sync, Main Page, Demo Page and the motion system are in `4279388`; the "Paused" section below describes the state before that commit.
 >
-> **Living Energy Field (Main Page hero), done:** seven independent colour waves, 18 s breathing, RGB halftone, pointer drift for mouse users. CSS only (`styles/field.css`, `EnergyField live`); Demo keeps the old calm ring. Pauses off-screen, still picture under `prefers-reduced-motion`. Checked in Chromium at 1920, 820 and 390 px: 60 fps at 1920, no console errors. Typecheck, lint, 165/165 tests and build pass (the build was broken by a `::picker(select)` selector, now fixed).
+> **Living colour field, version 2 (Main and Demo), done.** Version 1 slid ready-made CSS blobs behind a fixed mask, so the colours never left their places. Now `components/scene/fieldEngine.ts` computes one continuous field per frame (closed violet → blue → cyan → mint → green → yellow → coral → pink loop, space bent by slow waves with unrelated periods) into a canvas of at most 112×112 px that the browser stretches. No WebGL, no blur filter, no library.
 >
-> Recording of one 18 s cycle: [`media/living-energy-field.webp`](media/living-energy-field.webp).
+> - `LivingField variant="building"`: full effect. Colour channels leave the ring at different radii, and three dot lattices show the field's own R, G and B shares.
+> - `"card"`: pastel wash on the left hero card. `"scene"`, `"demoHead"`, `"demoCorner"`: quiet versions for Demo, without RGB dots or pointer; nothing moves behind numbers or charts.
+> - Pointer: two followers with different lag, mouse only. Pauses off-screen; one still picture under `prefers-reduced-motion`.
+> - Measured in Chromium at 1920 px (production build, mock data): 60 fps on both pages; main thread about 14 % on Main, 6 % on Demo, 0 % when scrolled away. Lowest text contrast seen on the hero card 4.5:1. No horizontal scroll at 390 and 820 px. 171/171 tests.
+> - Not checked: a real phone, Safari, Firefox, Demo with the real backend.
+>
+> Recording (35 s, real time): [`media/living-energy-field.webm`](media/living-energy-field.webm).
 >
 > Phone overflow fixed: no horizontal scroll at 360, 375, 390 and 430 px (EN/UK, all pages, operator and public mode).
 >

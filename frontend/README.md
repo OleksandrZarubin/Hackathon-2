@@ -49,8 +49,8 @@ In mock mode a banner and the header badge say the data is demo data.
 It mirrors the contract shapes: one object per run, telemetry keyed by backend channel keys
 (`voltage_v`, `battery_soc_percent`, …), `autonomy_hours: null`, the B4 start/resume/pause loop
 and `runtime-state`.
-- **Time.** While auto-running, simulated time advances from the wall clock at `speed_factor`
-  simulated minutes per real second (contract wording). State is brought up
+- **Time.** While auto-running, virtual time advances from the wall clock; `speed_factor` is the
+  acceleration (×60 = 1 virtual minute per real second, as agreed with the backend). State is brought up
   to date when it's read, so polling frequency never changes the result.
 - **State.** All of it is in memory: a full page reload resets it. Navigating inside the app
   keeps it.
@@ -75,9 +75,10 @@ Polling only reads. It never advances the simulation.
 and not in the contract yet: `ResourceState.kind`/`reserve_level`, `ObjectDetail.consumers`/
 `equipment`/`maintenance`/`anomaly_score`.
 
-Telemetry: `domain/quantities.ts` maps backend channel keys to charts (one unit per chart). `ts` is
-simulated minutes today (agreed: virtual Unix seconds + `simulation_minute` later); `timeBaseOf()`
-detects which and the chart axis says so. Forecast/optimizer panels (`components/OptimizerPanels.tsx`,
+Telemetry: `domain/quantities.ts` maps backend channel keys to charts (one unit per chart). Charts plot
+`simulation_minute`; `ts` (real UNIX seconds of the virtual instant) is shown as the virtual clock;
+`created_at` is audit-only. Events follow the lifecycle active → acknowledged → resolved
+(`domain/events.ts`, `components/EventBits.tsx`). Forecast/optimizer panels (`components/OptimizerPanels.tsx`,
 wired in `pages/analytics/OptimizerSection.tsx`) render contract responses via `domain/optimizer.ts`.
 Where the API has no data the UI shows "unavailable" (or infers resource kinds, marked with `*`).
 All normalisation lives in `src/domain/`.

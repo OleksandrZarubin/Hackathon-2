@@ -45,21 +45,10 @@ export function chartGroupOf(quantity: string): ChartGroup {
 export const channelKey = (c: { resource_id: string; quantity: string }) => `${c.resource_id}|${c.quantity}`;
 
 /** Latest point of the first non-empty channel with this telemetry key. */
-export function latestValue(channels: readonly TimeSeriesChannel[], quantity: string): { value: number; ts: number; unit: string } | null {
+export function latestValue(channels: readonly TimeSeriesChannel[], quantity: string): { value: number; simulationMinute: number; unit: string } | null {
   const ch = channels.find((c) => c.quantity === quantity && c.data.length > 0);
   const last = ch?.data[ch.data.length - 1];
-  return ch && last ? { value: last.value, ts: last.ts, unit: ch.unit } : null;
-}
-
-/**
- * What `TimeSeriesPoint.ts` means. The contract says Unix epoch seconds; B2
- * live telemetry sends simulated minutes since scenario start. Any epoch
- * timestamp is > 1e9, any plausible simulated minute count is far below 1e8.
- */
-export type TimeBase = "epoch" | "simMinutes";
-export function timeBaseOf(channels: readonly TimeSeriesChannel[]): TimeBase {
-  const first = channels.find((c) => c.data.length > 0)?.data[0];
-  return first && first.ts < 1e8 ? "simMinutes" : "epoch";
+  return ch && last ? { value: last.value, simulationMinute: last.simulation_minute, unit: ch.unit } : null;
 }
 
 export interface ChartSection {

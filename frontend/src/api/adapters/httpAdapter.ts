@@ -1,5 +1,5 @@
 /**
- * HTTP adapter — talks to the FastAPI backend described in contracts/openapi.json (B3/B4).
+ * HTTP adapter — talks to the FastAPI backend described in contracts/openapi.json (0.3.1).
  */
 import { buildQuery, type ApiAdapter } from "../adapter";
 import { ApiError } from "../errors";
@@ -63,7 +63,8 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, slowTimeoutMs =
     getObjectAlerts: (id) => get(`/api/v1/objects/${enc(id)}/alerts`),
 
     listEvents: (q = {}) =>
-      get(`/api/v1/events${buildQuery({ object_id: q.object_id, severity: q.severity, limit: q.limit, offset: q.offset })}`),
+      get(`/api/v1/events${buildQuery({ object_id: q.object_id, simulation_run_id: q.simulation_run_id, status: q.status, severity: q.severity, limit: q.limit, offset: q.offset })}`),
+    acknowledgeEvent: (id) => post(`/api/v1/events/${enc(id)}/acknowledge`),
 
     listScenarios: () => get(`${sim}/scenarios`),
     simulationStatus: () => get(`${sim}/status`),

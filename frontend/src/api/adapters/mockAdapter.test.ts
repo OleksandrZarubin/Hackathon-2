@@ -36,7 +36,7 @@ describe("mock adapter", () => {
     const ch = await api.getTimeseries("school-a1", { resource: "water_remaining_l", limit: 5 });
     expect(ch).toHaveLength(1);
     expect(ch[0].data).toHaveLength(5);
-    const last = ch[0].data.at(-1)!.ts;
+    const last = ch[0].data.at(-1)!.simulation_minute;
     const since = await api.getTimeseries("school-a1", { resource: "water_remaining_l", since: last });
     expect(since[0].data).toHaveLength(1);
   });
@@ -64,7 +64,7 @@ describe("mock adapter", () => {
     const api = createMockAdapter({ now: () => t });
     expect((await api.listScenarios()).map((s) => s.id)).toEqual(["normal-day", "voltage-sag", "extended-outage"]);
     expect((await api.listScenarios())[0].step_seconds).toBe(60);
-    expect(await api.startSimulation({ object_id: "school-a1", scenario_id: "extended-outage", speed_factor: 1 })).toEqual({ started: true, object_id: "school-a1", scenario_id: "extended-outage" });
+    expect(await api.startSimulation({ object_id: "school-a1", scenario_id: "extended-outage", speed_factor: 60 })).toEqual({ started: true, object_id: "school-a1", scenario_id: "extended-outage" });
     expect(await api.resumeSimulation()).toEqual({ resumed: true, auto_running: true });
     t += 10_000;
     expect(await api.simulationStatus()).toMatchObject({ running: true, auto_running: true, scenario_id: "extended-outage", object_id: "school-a1", sim_time: 10 });

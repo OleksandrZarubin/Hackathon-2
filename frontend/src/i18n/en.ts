@@ -176,6 +176,8 @@ const en = {
     time: "Time",
     simTime: "Simulated time",
     simTimeAt: "Simulated time {{time}}",
+    simTimeAtVirtual: "Simulated time {{time}} · virtual clock {{clock}}",
+    virtualClock: "Virtual clock",
     simTimeNote: "Time axis: simulated time since scenario start.",
     group: {
       consumption: "Load power: requested vs served",
@@ -238,8 +240,11 @@ const en = {
   placeholder: {
     notYet: "Not available yet",
     anomaly: {
-      title: "ML anomaly score",
-      reason: "Will show the advisory Isolation Forest score once the backend provides it.",
+      title: "ML anomaly score (Isolation Forest)",
+      reason: "The Isolation Forest model is being implemented on the backend. No score is shown until it provides one.",
+      loading: "Loading anomaly score…",
+      score: "Anomaly score",
+      scale: "0 = typical, 1 = most unusual",
       advisory: "Advisory only — never triggers actions.",
     },
   },
@@ -401,6 +406,67 @@ const en = {
     resolvedState: "Resolved",
     search: "Search code or text",
     shown: "Shown: {{count}}",
+    status: "Status",
+    acknowledge: "Acknowledge",
+    acknowledging: "Acknowledging…",
+    run: "Simulation run",
+    currentRun: "Current run",
+    allRuns: "All runs (history)",
+    noCurrentRun: "No active run — showing all history.",
+  },
+  eventStatus: {
+    active: "Active",
+    acknowledged: "Acknowledged",
+    resolved: "Resolved",
+  },
+  eventType: {
+    grid: "Grid",
+    battery: "Battery",
+    water: "Water",
+    fuel: "Fuel",
+    generator: "Generator",
+    power: "Power",
+    infrastructure: "Infrastructure",
+    connectivity: "Connectivity",
+    plan: "Plan",
+    simulation: "Simulation",
+    fault: "Fault",
+    dep: "Dependency",
+    other: "Other",
+  },
+  eventCode: {
+    grid: {
+      outage: "External grid outage",
+      voltage_sag: "Grid voltage sag",
+    },
+    water: {
+      supply_loss: "External water supply lost",
+      low_reserve: "Water tank at or below its reserve level",
+      pump_offline: "Water pump offline; delivery stopped",
+    },
+    generator: {
+      failure: "Generator failure",
+      stalled: "Generator stopped: fuel reached its reserve level",
+    },
+    fault: {
+      unimplemented_type: "Scenario fault has no physical model yet; no effect applied",
+    },
+    battery: {
+      low_reserve: "Battery at or below its reserve level",
+      depleted: "Battery fully depleted",
+    },
+    infrastructure: {
+      elevator_offline: "Elevator offline (no power)",
+    },
+    fuel: {
+      critically_low: "Fuel critically low",
+    },
+    power: {
+      critical_consumer_unserved: "Available power cannot cover a critical consumer",
+    },
+    plan: {
+      confirmed: "Operator confirmed a resource-saving plan (journal only)",
+    },
   },
   demo: {
     title: "Demo Control Panel",
@@ -409,7 +475,7 @@ const en = {
     object: "Object",
     speed: "Speed",
     speedOption: "×{{value}}",
-    speedHint: "Speed factor of the auto-advance loop. Can be changed during a run.",
+    speedHint: "Virtual-time acceleration: ×60 = one virtual minute per real second. Can be changed during a run.",
     start: "Start",
     starting: "Starting…",
     pause: "Pause",

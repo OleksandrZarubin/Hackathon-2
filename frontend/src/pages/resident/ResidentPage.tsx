@@ -11,6 +11,8 @@
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import AlertBadge from "../../components/AlertBadge";
+import { EventIcon, EventStatusBadge } from "../../components/EventBits";
+import { useEventText } from "../../hooks/useEventText";
 import AutonomyIndicator from "../../components/AutonomyIndicator";
 import DataFreshness from "../../components/DataFreshness";
 import LiveStateNote from "../../components/LiveStateNote";
@@ -37,10 +39,12 @@ export default function ResidentPage() {
   const { selectedId, select } = useSelectedObject(list.data);
   const detail = useApiQuery(() => api.getObject(selectedId ?? ""), [selectedId], { pollMs: POLL.live, enabled: !!selectedId });
   const telemetry = useApiQuery(() => api.getTimeseries(selectedId ?? "", { resource: "indoor_temperature_c", limit: 1 }), [selectedId], { pollMs: POLL.live, enabled: !!selectedId });
-  const events = useApiQuery(() => api.listEvents({ object_id: selectedId ?? "", limit: 50 }), [selectedId], { pollMs: POLL.events, enabled: !!selectedId });
   // Runtime state (consumers/equipment powered) exists only for the active run's object.
   const sim = useApiQuery(() => api.simulationStatus(), [], { pollMs: POLL.live });
   const active = !!selectedId && !!sim.data?.scenario_id && sim.data.object_id === selectedId;
+  // Recent events: this run's when the object is live, otherwise its history.
+  const runId = active ? (sim.data?.simulation_run_id ?? undefined) : undefined;
+  const events = useApiQuery(() => api.listEvents({ object_id: selectedId ?? "", simulation_run_id: runId, limit: 50 }), [selectedId, runId], { pollMs: POLL.events, enabled: !!selectedId });
   const runtime = useApiQuery(() => api.getRuntimeState(), [selectedId, active], { pollMs: POLL.live, enabled: active });
   const services = active && runtime.data?.object_id === selectedId ? runtime.data.services : null;
 
@@ -80,7 +84,9 @@ function ResidentBoard({ detail, channels, events, services, lang, loc }: BoardP
   const reserve = energyReserve(detail);
   const temp = indoorTemperature(detail, [...channels, ...detail.timeseries]);
   const recent = (events ?? []).filter((e) => e.severity !== "info").slice(0, RECENT_EVENTS);
-  const important = detail.alerts.filter((a) => !a.acknowledged && a.severity !== "info").sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+  const eventText = useEventText();
+  // Ongoing conditions (active or acknowledged — acknowledging never resolves).
+  const important = detail.alerts.filter((a) => a.status !== "resolved" && a.severity !== "info").sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 
   return (
     <>
@@ -143,8 +149,8 @@ function ResidentBoard({ detail, channels, events, services, lang, loc }: BoardP
           <ul className="alert-list">
             {important.map((a) => (
               <li key={a.id} className={`alert-list__item alert-list__item--${a.severity}`}>
-                <strong>{t(`common.severity.${a.severity}`)}</strong> {loc(a.message)}
-                <span className="muted small"> · {formatDateTime(a.raised_at, lang)}</span>
+                <EventIcon code={a.type} /> <strong>{t(`common.severity.${a.severity}`)}</strong> {eventText(a.reason_code, a.message)}
+                <span className="muted small"> · {formatDateTime(a.timestamp, lang)}</span>
               </li>
             ))}
           </ul>
@@ -161,7 +167,7 @@ function ResidentBoard({ detail, channels, events, services, lang, loc }: BoardP
           <ul className="alert-list">
             {recent.map((e) => (
               <li key={e.id} className={`alert-list__item alert-list__item--${e.severity}`}>
-                <strong>{t(`common.severity.${e.severity}`)}</strong> {loc(e.message)}
+                <EventIcon code={e.code} /> <strong>{t(`common.severity.${e.severity}`)}</strong> {eventText(e.code, e.message)} <EventStatusBadge status={e.status} />
                 <span className="muted small"> · {formatDateTime(e.raised_at, lang)}</span>
               </li>
             ))}

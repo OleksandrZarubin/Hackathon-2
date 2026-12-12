@@ -4,7 +4,8 @@ import type { ObjectDetail, ResourceState, TimeSeriesChannel } from "../types/ap
 import { formatHours, formatQuantity, formatSimTime, unitLabel } from "./format";
 import { autonomyView, baselineVsSeac, safePlan, shedIds } from "./optimizer";
 import { action, BEYOND, comparison, NA, ra } from "../test/b4Fixtures";
-import { buildChartSections, chartGroupOf, latestValue, timeBaseOf, withRequiredSections } from "./quantities";
+import { canAcknowledge, eventTypeOf } from "./events";
+import { buildChartSections, chartGroupOf, latestValue, withRequiredSections } from "./quantities";
 import { energyReserve, fillRatio, indoorTemperature, resolveResourceKind, serviceView } from "./resources";
 import { worstStatus } from "./status";
 
@@ -13,7 +14,7 @@ const res = (id: string, unit: string, extra: Partial<ResourceState> = {}): Reso
   resource_id: id, name: L(id), unit, level: 50, capacity: 100, status: "ok", trend: "stable", ...extra,
 });
 const ch = (rid: string, quantity: string, unit: string, values: number[] = [1]): TimeSeriesChannel => ({
-  resource_id: rid, quantity, unit, data: values.map((value, i) => ({ ts: 1000 + i * 60, value })),
+  resource_id: rid, quantity, unit, data: values.map((value, i) => ({ ts: 1000 + i * 60, simulation_minute: i, value })),
 });
 const detail = (resources: ResourceState[], extra: Partial<ObjectDetail> = {}): ObjectDetail => ({
   id: "x", name: L("x"), description: L("x"), category: "school", status: "ok",
@@ -96,10 +97,14 @@ describe("quantities", () => {
     const s = withRequiredSections(buildChartSections([k("voltage_v", "V")]), ["consumption", "voltage", "fuel"]);
     expect(s.map((x) => `${x.group}:${x.channels.length}`)).toEqual(["consumption:0", "fuel:0", "voltage:1"]);
   });
-  it("detects simulated-minute timestamps (B2) vs epoch seconds (contract)", () => {
-    expect(timeBaseOf([{ resource_id: "v", quantity: "v", unit: "V", data: [{ ts: 1, value: 1 }] }])).toBe("simMinutes");
-    expect(timeBaseOf([{ resource_id: "v", quantity: "v", unit: "V", data: [{ ts: 1_765_000_000, value: 1 }] }])).toBe("epoch");
-    expect(timeBaseOf([])).toBe("epoch");
+  it("eventTypeOf maps reason codes to icon categories", () => {
+    expect(eventTypeOf("grid.outage")).toBe("grid");
+    expect(eventTypeOf("infrastructure.elevator_offline")).toBe("infrastructure");
+    expect(eventTypeOf("battery")).toBe("battery");
+    expect(eventTypeOf("something.new")).toBe("other");
+    expect(canAcknowledge("active")).toBe(true);
+    expect(canAcknowledge("acknowledged")).toBe(false);
+    expect(canAcknowledge("resolved")).toBe(false);
   });
   it("latestValue returns the newest point", () => {
     expect(latestValue([ch("a", "q", "u", [1, 2, 3])], "q")).toMatchObject({ value: 3 });

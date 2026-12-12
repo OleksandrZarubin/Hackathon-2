@@ -9,7 +9,8 @@
  * Backend B2: only the object of the active run has live state (marked in
  * the table); `autonomy_hours` is null when no deficit is forecast or no run (sorted last, shown as
  * unavailable); live detail has no alert list, so the summary's alert count
- * is shown as "unclassified" when it exceeds the classified alerts.
+ * is shown as "unclassified" only if it exceeds the detail's alert list
+ * (by contract 0.3.1 they are equal; this covers a failed detail load).
  */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -44,7 +45,8 @@ async function loadRows(): Promise<Row[]> {
   const details = await Promise.allSettled(list.map((o) => api.getObject(o.id)));
   return list.map((summary, i) => {
     const d = details[i].status === "fulfilled" ? details[i].value : null;
-    const active = d?.alerts.filter((a) => !a.acknowledged) ?? [];
+    // Contract 0.3.1: detail.alerts = the run's non-resolved events (active + acknowledged).
+    const active = d?.alerts.filter((a) => a.status !== "resolved") ?? [];
     const alarms = active.filter((a) => a.severity === "critical").length;
     const warnings = active.filter((a) => a.severity === "warning").length;
     return {
@@ -52,7 +54,8 @@ async function loadRows(): Promise<Row[]> {
       detail: d,
       alarms,
       warnings,
-      unclassified: Math.max(0, summary.alerts - alarms - warnings - active.filter((a) => a.severity === "info").length),
+      // Summary count == len(detail.alerts) by contract; any remainder (e.g. detail failed to load) stays visible.
+      unclassified: Math.max(0, summary.alerts - active.length),
       maintenanceDue: d?.maintenance ? d.maintenance.length : null,
       overdue: d?.maintenance?.filter((m) => m.overdue).length ?? 0,
     };

@@ -9,8 +9,9 @@
 | F1 | App structure, routing, i18n, API client, mock adapter | ✅ Done (2026-12-11) |
 | F2/F3 | Shared components, Resident + Dispatcher, Object Analytics, polling, dynamic mock, i18n audit, Demo/Journal | ✅ Done (2026-12-12, commit `430266a`) |
 | F6a | Live API integration with backend B2, optimizer-ready panels | ✅ Done (2026-12-12, `ffb8b3e`) |
-| F6b | **Backend B3/B4 contract sync**: forecast, optimization plan, strategy comparison, virtual execution, runtime state, auto-advance loop, operator token | ✅ Done (2026-12-12) — this session |
-| F4 | Alert acknowledgement, journal pagination, agreed backend changes (below) once they land | ⏳ Next (see `FRONTEND_NEXT.md`) |
+| F6b | Backend B3/B4 contract sync: forecast, optimization plan, strategy comparison, virtual execution, runtime state, auto-advance loop, operator token | ✅ Done (2026-12-12, `be76826`) |
+| F6c | **Contract 0.3.1 sync** (backend `2c88639`): virtual/real time split, event lifecycle + acknowledge, real alerts, `simulation_run_id`, agreed `speed_factor`; Isolation Forest panel prepared | ✅ Done (2026-12-12) — this session |
+| F4 | Journal pagination, Isolation Forest data when the backend ships it | ⏳ Next (see `FRONTEND_NEXT.md`) |
 | F5 | Designer mockups (designer is working on the Resident page and the Demo panel) | Waiting for `design/` |
 | F7 | Testing, responsiveness, fixes, polish | — |
 
@@ -25,20 +26,44 @@ The external audit said `SEAC_FRONTEND_V2.zip` had the same `frontend/` as the p
   1. `contracts/openapi.json`: byte-identical to `origin/feature/backend` (B2) apart from line endings. Committed separately as a contract sync.
   2. An untracked file named `ync backend B2 API contracts"`. It contains `less` help output, probably from a mistyped `git commit -m` in a terminal. Left untouched and not committed; safe to delete by hand.
 
-## Agreed backend decisions (2026-12-12) — not yet implemented
+## Agreed backend decisions (2026-12-12) — implemented in contract 0.3.1
 
-Agreed with Developer 1 after the B2 review. The frontend **keeps compatibility with the current
-backend** and does **not** emulate these on its side. When the updated contract arrives: sync
-`types/api.ts`, the adapters/client and the affected components.
+Agreed with Developer 1 after the B2 review; the backend shipped them in `2c88639` (API 0.3.1) and the
+frontend is now synced (section F6c). No frontend emulation was ever added.
 
-| # | Decision | Frontend impact when it lands |
+| # | Decision | Status |
 |---|---|---|
-| 1 | `TimeSeriesPoint.ts` becomes **Unix seconds of virtual (simulated) time**, plus a new `simulation_minute` field | `timeBaseOf()` already classifies large values as `"epoch"`, so charts keep working. Then: add `simulation_minute` to the type, prefer it for the sim-time axis, drop the heuristic. |
-| 2 | Events **auto-close**: `resolved_at` is set when the alarm cause clears | Event Journal "Active/Resolved" and Resident "Recent events" already read `resolved_at`; nothing to emulate. |
-| 3 | `ObjectDetail.alerts` contains the object's **real active alerts** | Resident/Analytics alert lists already render `detail.alerts`; the Dispatcher "unclassified: N" remainder should then drop to 0. |
-| 4 | `reset` creates a **new `simulation_run_id`** and resets the current run's state; the journal of previous runs is kept | Add `simulation_run_id` to the types when it appears; consider filtering the journal by run. No local emulation. |
+| 1 | `TimeSeriesPoint.ts` = real UNIX seconds of the virtual instant; new `simulation_minute`; `created_at` = real recording time | ✅ Charts plot `simulation_minute`; tooltip/table show the virtual clock from `ts`; `created_at` never used as an axis. `timeBaseOf()` heuristic removed. |
+| 2 | Event lifecycle `active → acknowledged → resolved`; auto-resolve when the cause clears; one entry per occurrence (`grid.outage` instead of `.started`/`.ended`) | ✅ Status badges, acknowledge button, status filter. |
+| 3 | `ObjectDetail.alerts` / `GET /objects/{id}/alerts` = real non-resolved events (`AlertItem`: `type`, `reason_code`, `status`, `timestamp`, `params`) | ✅ Resident, Analytics, Dispatcher read the new shape. |
+| 4 | `simulation_run_id` per start, `null` after reset; journal history kept | ✅ Journal defaults to the current run, toggle for all history; Resident recent events per run. |
+| 5 | `speed_factor` = virtual-time acceleration, ×60 = 1 virtual minute per real second | ✅ Demo default ×60, options ×1/10/60/120/300, hint explains it; mock follows the same rule. Measured on the real backend: ≈1 virtual min/s at ×60. |
 
-## F6b: backend B3/B4 contract sync (this session)
+## F6c: contract 0.3.1 sync (this session)
+
+Source: `origin/feature/backend` @ `2c88639`, `docs/FRONTEND_API_HANDOFF.md`. `contracts/openapi.json` synced
+byte-identical (it was already copied into the working tree; committed as-is).
+
+| Breaking change | Frontend |
+|---|---|
+| `TimeSeriesPoint {ts, simulation_minute, value, created_at}` | `types/api.ts`; `TelemetryChart` x-axis = `simulation_minute`, tooltip "Simulated time 01:30 · virtual clock 14:20", table column "Virtual clock". `TimeseriesQuery.since` documented as simulated minutes (backend filters on the minute). |
+| `EventJournalEntry.status`, `acknowledged_at`, `simulation_run_id` | Journal: status badge (Active / Acknowledged / Resolved, with time), server-side `status` and `simulation_run_id` filters, "Current run / All runs (history)" toggle (default current, as recommended). |
+| `POST /events/{id}/acknowledge` | `api.acknowledgeEvent()`; `AcknowledgeButton` on active entries in the Journal and Analytics alerts (operator mode; sends `X-Demo-Token` if set). Acknowledging never resolves; the button disappears afterwards. 404 → localized error. |
+| `AlertItem {type, reason_code, status, timestamp, params, …}` | Resident "Important alerts" (non-resolved, non-info), Analytics alert list (+ acknowledge), Dispatcher counts. Dispatcher "unclassified" now only covers a failed detail load (summary count = len(alerts) by contract). |
+| `SimulationStatus.simulation_run_id` | Used for the journal and Resident filters. |
+| `grid.outage.started/.ended` → `grid.outage` with lifecycle | No code-specific logic needed; i18n table `eventCode.*` holds all backend codes. |
+
+Also:
+- **Event icons** (`domain/events.ts`, `components/EventBits.tsx`): one glyph per category (`grid` ⚡, `battery` 🔋, `water` 💧, `fuel` ⛽, `generator`, `power`, `infrastructure`, `connectivity`, `plan`, `simulation`, `fault`, `dep`, other), always with a text label (visually hidden + tooltip).
+- **Localization**: `eventStatus.*`, `eventType.*`, `eventCode.*` (14 backend codes, EN + UK; unknown codes fall back to the backend's bilingual message), journal run/status/acknowledge keys, chart virtual-clock keys, speed hint.
+- **Isolation Forest** (`components/AnomalyPanel.tsx`): loading / unavailable ("model is being implemented on the backend") / score. It renders a number only if the backend sends one (today only the PROPOSED `ObjectDetail.anomaly_score`); "advisory only" is always shown. No fake ML values; no endpoint invented.
+- **Forecast / optimizer / plan / strategies**: unchanged in 0.3.1 and already wired to the real API (F6b). All values come from the backend; the mock never fabricates them.
+- **Mock** mirrors 0.3.1: run ids, lifecycle, acknowledge, new alert shape, `ts`/`simulation_minute`/`created_at`, ×60 = 1 virtual min/s.
+
+### Design
+No designer files are available: there is no `design/` folder in the working tree or on any remote branch (`main`, `feature/backend`, `feature/frontend`), nor on the Desktop/Downloads. The prepared main page design was therefore **not** integrated; the existing layout stays. When the files land in `design/`, apply them through `styles/tokens.css` and page markup without changing data flow.
+
+## F6b: backend B3/B4 contract sync (previous session)
 
 Source: `origin/feature/backend` @ `2cddd55` and `docs/FRONTEND_API_HANDOFF.md`. `contracts/openapi.json`
 synced byte-identical to that commit (+329/−21).
@@ -59,7 +84,7 @@ synced byte-identical to that commit (+329/−21).
 
 Other changes:
 - `ApiCapabilities` is now just `{ optimizer }` (HTTP true, mock false). The mock **does not fabricate** forecasts/plans: those calls reject with `unsupported`, and the panels say "not available with demo data".
-- Mock engine mirrors the B4 loop: `start` loads without advancing, `resume`/`pause` drive time, `speed_factor` in simulated minutes per real second (contract wording), `runtimeState()`.
+- Mock engine mirrors the B4 loop: `start` loads without advancing, `resume`/`pause` drive time, `speed_factor` in simulated minutes per real second (contract wording at the time; superseded in F6c: ×60 = 1 virtual min/s), `runtimeState()`.
 - Slow endpoints use a 120 s timeout (default 10 s).
 - `domain/optimizer.ts` now works on contract types (`autonomyView`, `safePlan`, `shedIds`, `baselineVsSeac`); the old UI view models are gone.
 - Contract-shaped test fixtures: `src/test/b4Fixtures.ts`. `App.test.tsx` fake backend extended to B3/B4.
@@ -123,19 +148,21 @@ Data each screen needs, to agree with the designer:
 
 | Check | Result |
 |---|---|
+| `npm ci` | ✅ 0 vulnerabilities |
 | `npm run typecheck` | ✅ |
 | `npm run lint` (oxlint) | ✅ 0 warnings |
-| `npm test` | ✅ **109 / 109** (was 102) |
-| `npm ci` | ✅ 0 vulnerabilities |
-| `npm run build` | ✅ main 357 kB (115 kB gzip); Analytics chunk 449 kB (126 kB gzip, lazy) |
-| **Real backend B3/B4** (scratch worktree of `origin/feature/backend` @ `2cddd55`, uvicorn :8000 + Vite proxy, `?api=http`) | ✅ See below |
+| `npm test` | ✅ **113 / 113** (was 109) |
+| `npm run build` | ✅ main 361 kB (116 kB gzip); Analytics chunk 449 kB (126 kB gzip, lazy) |
+| Backend tests (scratch worktree @ `2c88639`) | ✅ 132 passed |
+| **Real backend 0.3.1** (uvicorn :8000 + Vite proxy) | ✅ See below |
 
 Real-backend run:
-- curl: `/scenarios` (4 incl. `prolonged-outage`), start + 90 steps, `runtime-state`, `forecast` (1.3 s), `optimization/plan` (extended outage: `no_action_needed`; prolonged outage: `feasible`, sheds classrooms + admin IT, 17 s), `compare` (A 41.7 h / 80 kWh unserved critical → B and C beyond 72 h, 0 kWh; 21 s), virtual-execute with `life-safety` → **422** (critical never shed).
-- Chrome, Analytics: Limiting resource "Fuel", per-subsystem autonomy, Compute plan → feasible plan + recommendations, Preview effect, Compare strategies table, Confirm plan → "saved to the journal". Runtime consumers and equipment list shown.
-- Chrome, Demo: Play / Pause / speed; Resident: live autonomy 41.5 h and elevator from runtime state.
-- Console: no errors (two exceptions seen only during a hot-reload mid-edit; gone after reload).
-- Afterwards the processes were stopped and the worktree removed.
+- curl through the Vite proxy: start → `simulation_run_id` present; timeseries points carry `ts` (virtual UNIX s), `simulation_minute`, `created_at`; `/objects/school-a1/alerts` returns the real `grid.outage` (`type: grid`, `status: active`); `/events` entries carry `status` and run id; `speed ×60` + resume advanced 40 → 46 virtual min in ≈5 s.
+- **Chrome was not available this session** (extension not connected), so instead the real pages were rendered in jsdom against the live backend with the real HTTP adapter (temporary test, not committed; any `console.error` fails it):
+  - Event Journal: current-run `grid.outage` with ⚡ "Мережа" → Acknowledge → badge "Ознайомлено"; backend confirms `status=acknowledged`, `resolved_at=null`.
+  - Analytics: real charts with the virtual-clock column, acknowledged alert, forecast panels filled, Isolation Forest "Недоступно", Compute plan → status shown (`no_action_needed` for extended outage).
+  - Resident: real "Important alerts" entry and live-simulation note.
+- Afterwards the processes were stopped and the worktree removed. **A visual check in Chrome is still recommended** before the demo.
 
 ## Works only on mock today
 
@@ -148,10 +175,10 @@ Real-backend run:
 Backend-only (never mocked, by design): forecast, optimization plan, strategy comparison, virtual execution.
 
 ## For Developer 1 (backend)
-1. **`speed_factor` semantics mismatch.** The contract (and handoff) say "simulated minutes per real second", but `_auto_loop` sleeps `step_seconds / speed_factor` per step, i.e. one simulated **minute** every 60/speed real seconds (×10 → 1 min per 6 s; measured 1 sim min per ~5 s). Please fix either the loop or the contract wording. Until then the Demo panel shows a neutral "×N" (default ×60 = 1 sim min/s on the real backend).
-2. The four agreed changes above (virtual-epoch `ts` + `simulation_minute`, auto-resolved events, real `ObjectDetail.alerts`, `simulation_run_id` on reset): please put them into `contracts/openapi.json` when ready; the frontend will sync.
-3. `estimated_resource_effect` is free English text; the UI does not show it (not localized). A structured code + params would let us translate it.
-4. Still wanted: `kind` and `reserve_level` on `ResourceState`; consumer demands; maintenance; response schemas for start/stop/step/reset/pause/resume/speed in openapi.json.
+1. Isolation Forest: when the model lands, please add its field/endpoint to `contracts/openapi.json` (e.g. per object: score 0..1, model version, computed_at, maybe top features). The UI panel is ready and shows "unavailable" until then.
+2. The handoff's auto-advance paragraph still says "`N` simulated minutes advance per real second"; the agreed meaning (and the loop) is ×60 = 1 virtual minute per second. Please fix the wording in the contract/handoff.
+3. `estimated_resource_effect` is free English text; a structured code + params would let the UI translate it.
+4. Still wanted: `kind` and `reserve_level` on `ResourceState`; consumer demands; maintenance; response schemas for start/stop/step/reset/pause/resume/speed.
 
 ## Design materials missing
 `design/` still doesn't exist. Needed: mockups (Resident and Demo in progress with the designer), tokens, icons, and the typography spec.

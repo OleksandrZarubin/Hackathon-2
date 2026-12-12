@@ -145,7 +145,7 @@ describe("Object Analytics", () => {
     }
     expect(screen.getByRole("cell", { name: "Системи безпеки життя" })).toBeInTheDocument();
     expect(screen.getAllByText("Ніколи").length).toBeGreaterThan(0);
-    expect(screen.getByRole("region", { name: "ML-оцінка аномалій" })).toHaveTextContent("Поки недоступно");
+    expect(screen.getByRole("region", { name: "ML-оцінка аномалій (Isolation Forest)" })).toHaveTextContent("Недоступно");
     // The mock never fabricates forecasts or plans.
     expect(screen.getByRole("region", { name: "План оптимізації" })).toHaveTextContent("Недоступно для демонстраційних даних");
     expect(screen.getByRole("region", { name: "Обмежувальний ресурс" })).toHaveTextContent("Недоступно для демонстраційних даних");
@@ -248,7 +248,14 @@ describe("Real backend shapes (HTTP adapter against a fake B3/B4 server)", () =>
     expect(await screen.findByText("19,5 °C")).toBeInTheDocument();
     // A telemetry reading has no health threshold: no "OK" badge is implied.
     expect(within(screen.getByRole("article", { name: "Температура в приміщенні" })).queryByText("Норма")).not.toBeInTheDocument();
-    expect(await screen.findByText("Почалося відключення зовнішньої мережі.")).toBeInTheDocument();
+    // Real alerts (contract 0.3.1) in "Important alerts", localized from reason_code, with the category icon.
+    const alertsSection = screen.getByRole("heading", { name: /Важливі сповіщення/ }).closest("section")!;
+    expect(await within(alertsSection).findByText("Відключення зовнішньої мережі")).toBeInTheDocument();
+    expect(within(alertsSection).getByText("Мережа")).toBeInTheDocument();
+    // Recent events: only the current run (run-1), not the previous run's battery event.
+    const recent = screen.getByRole("heading", { name: "Останні події" }).closest("section")!;
+    expect(await within(recent).findByText("Активна")).toBeInTheDocument();
+    expect(within(recent).queryByText(/Заряд акумулятора/)).not.toBeInTheDocument();
     expect(screen.getByRole("note", { name: "" })).toHaveTextContent(/Жива симуляція/);
     // Elevator state comes from the runtime state of the active run (elevator-1: false).
     expect(await within(screen.getByRole("article", { name: "Ліфт" })).findByText("Офлайн")).toBeInTheDocument();
@@ -260,10 +267,30 @@ describe("Real backend shapes (HTTP adapter against a fake B3/B4 server)", () =>
     const row = (await screen.findByRole("link", { name: "Школа А1" })).closest("tr")!;
     expect(within(row).getAllByRole("cell")[2]).toHaveTextContent("Недоступно"); // autonomy column
     expect(await within(row).findByText("Жива симуляція")).toBeInTheDocument();
-    expect(within(row).getByText(/без класифікації: 1/)).toBeInTheDocument();
+    // Summary count == len(detail.alerts) by contract: one warning, nothing unclassified.
+    expect(within(row).queryByText(/без класифікації/)).not.toBeInTheDocument();
   });
 
-  it("Analytics charts real B2 telemetry on a simulated-time axis", async () => {
+  it("Event Journal defaults to the current run, filters by status and acknowledges (never resolves)", async () => {
+    const b = fakeBackend({ running: true });
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: b.fetch }));
+    renderAt("/events");
+    expect(await screen.findByText("Відключення зовнішньої мережі")).toBeInTheDocument();
+    expect(screen.queryByText(/Заряд акумулятора/)).not.toBeInTheDocument();
+    expect(b.gets.some((g) => g.startsWith("/api/v1/events?") && g.includes("simulation_run_id=run-1"))).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Ознайомлений" }));
+    expect(b.posts.map((p) => p.path)).toContain("/api/v1/events/e1/acknowledge");
+    expect(await screen.findByText("Ознайомлено", { selector: ".event-status" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ознайомлений" })).not.toBeInTheDocument();
+    // History of earlier runs on request.
+    await userEvent.selectOptions(screen.getByLabelText("Прогін симуляції"), "all");
+    expect(await screen.findByText(/Заряд акумулятора/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Стан"), "resolved");
+    await waitFor(() => expect(b.gets.some((g) => g.includes("status=resolved"))).toBe(true));
+    await waitFor(() => expect(screen.queryByText("Відключення зовнішньої мережі")).not.toBeInTheDocument());
+  });
+
+  it("Analytics charts real telemetry on the simulation_minute axis", async () => {
     setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: fakeBackend({ running: true }).fetch }));
     renderAt("/analytics/school-a1");
     expect(await screen.findByRole("figure", { name: "Потужність за джерелами" })).toBeInTheDocument();
@@ -322,7 +349,7 @@ describe("Real backend shapes (HTTP adapter against a fake B3/B4 server)", () =>
 function fakeBackend({ running = false }: { running?: boolean } = {}) {
   const posts: { path: string; body: unknown }[] = [];
   const gets: string[] = [];
-  const state = { object_id: running ? "school-a1" : null, scenario_id: running ? "extended-outage" : null, running, auto_running: running, sim_time: running ? 30 : 0, real_time: 0, speed_factor: 1 };
+  const state = { object_id: running ? "school-a1" : null, simulation_run_id: running ? "run-1" : null, scenario_id: running ? "extended-outage" : null, running, auto_running: running, sim_time: running ? 30 : 0, real_time: 0, speed_factor: 60 };
   const L = (en: string, uk: string) => ({ en, uk });
   const summary = { id: "school-a1", name: L("School A1", "Школа А1"), category: "school", status: "degraded", autonomy_hours: null, alerts: 1 };
   const detail = {
@@ -335,9 +362,20 @@ function fakeBackend({ running = false }: { running?: boolean } = {}) {
     timeseries: [],
     alerts: [],
   };
-  const ch = (key: string, unit: string, v: number) => ({ resource_id: key, quantity: key, unit, data: [1, 2, 3].map((m) => ({ ts: m, value: v + m })) });
+  // Contract 0.3.1: ts = real UNIX seconds of the virtual instant; simulation_minute = the axis.
+  const ch = (key: string, unit: string, v: number) => ({ resource_id: key, quantity: key, unit, data: [1, 2, 3].map((m) => ({ ts: 1_765_000_000 + m * 60, simulation_minute: m, value: v + m, created_at: "2026-12-12T10:00:00Z" })) });
   const series = [ch("grid_power_kw", "kW", 0), ch("solar_power_kw", "kW", 5), ch("voltage_v", "V", 228), ch("indoor_temperature_c", "degC", 16.5)];
-  const events = [{ id: "e1", object_id: "school-a1", code: "grid.outage.started", severity: "warning", message: L("External grid outage started.", "Почалося відключення зовнішньої мережі."), params: {}, raised_at: "2026-12-12T10:00:00Z", resolved_at: null, decision: null }];
+  const events = [
+    { id: "e1", object_id: "school-a1", simulation_run_id: "run-1", code: "grid.outage", severity: "warning", status: "active", message: L("External grid outage.", "Відключення зовнішньої мережі."), params: {}, raised_at: "2026-12-12T10:00:00Z", acknowledged_at: null, resolved_at: null, decision: null },
+    { id: "e0", object_id: "school-a1", simulation_run_id: "run-0", code: "battery.low_reserve", severity: "warning", status: "resolved", message: L("Battery low.", "Акумулятор низький."), params: {}, raised_at: "2026-12-11T10:00:00Z", acknowledged_at: null, resolved_at: "2026-12-11T11:00:00Z", decision: null },
+  ];
+  /** detail.alerts = the current run's non-resolved events (AlertItem projection). */
+  const alerts = () =>
+    state.simulation_run_id
+      ? events
+          .filter((e) => e.simulation_run_id === state.simulation_run_id && e.status !== "resolved")
+          .map((e) => ({ id: e.id, object_id: e.object_id, type: e.code.split(".")[0], reason_code: e.code, severity: e.severity, status: e.status, timestamp: e.raised_at, message: e.message, params: e.params, acknowledged_at: e.acknowledged_at, resolved_at: e.resolved_at }))
+      : [];
   const scenarios = ["normal-day", "extended-outage", "prolonged-outage"].map((id) => ({ id, name: L(id, id), description: L("", ""), duration_minutes: 1440, step_seconds: 60 }));
   const runtime = {
     object_id: "school-a1",
@@ -372,18 +410,29 @@ function fakeBackend({ running = false }: { running?: boolean } = {}) {
       if (path.endsWith("/stop")) return (state.running = false), (state.auto_running = false), json({ stopped: true });
       if (path.endsWith("/virtual-execute")) return json({ object_id: "school-a1", scenario_id: "extended-outage", shed_consumer_ids: body.shed_consumer_ids, metrics: metrics({ overall: BEYOND }) });
       if (path.endsWith("/plan/save")) return json({ plan_id: "plan-1", scenario_id: "extended-outage", created_at: "2026-12-12T10:00:00Z", actions: body });
+      const ack = path.match(/^\/api\/v1\/events\/([^/]+)\/acknowledge$/);
+      if (ack) {
+        const ev = events.find((e) => e.id === decodeURIComponent(ack[1]));
+        if (!ev || ev.status === "resolved") return json({ detail: "Not found" }, 404);
+        Object.assign(ev, { status: "acknowledged", acknowledged_at: "2026-12-12T10:05:00Z" });
+        return json(ev);
+      }
       return json({ reset: true });
     }
     gets.push(path + url.search);
     const active = () => (state.scenario_id ? null : json({ detail: "No simulation is currently active" }, 409));
-    if (path === "/api/v1/objects") return json([summary]);
-    if (path === "/api/v1/objects/school-a1") return json(detail);
+    if (path === "/api/v1/objects") return json([{ ...summary, alerts: alerts().length }]);
+    if (path === "/api/v1/objects/school-a1") return json({ ...detail, alerts: alerts() });
     if (path === "/api/v1/objects/school-a1/timeseries") {
       const key = url.searchParams.get("resource");
       const limit = Number(url.searchParams.get("limit") ?? 200);
       return json(series.filter((c) => !key || c.quantity === key).map((c) => ({ ...c, data: c.data.slice(-limit) })));
     }
-    if (path === "/api/v1/events") return json(events);
+    if (path === "/api/v1/events") {
+      const run = url.searchParams.get("simulation_run_id");
+      const st = url.searchParams.get("status");
+      return json(events.filter((e) => (!run || e.simulation_run_id === run) && (!st || e.status === st)));
+    }
     if (path === "/api/v1/simulation/status") return json(state);
     if (path === "/api/v1/simulation/scenarios") return json(scenarios);
     if (path === "/api/v1/simulation/runtime-state") return active() ?? json(runtime);

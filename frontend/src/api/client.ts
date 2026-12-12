@@ -115,6 +115,7 @@ export const api = {
   getObjectAlerts: (id: string) => read(`alerts:${id}`, (a) => a.getObjectAlerts(id)),
 
   listEvents: (query?: EventsQuery) => read(`events:${JSON.stringify(query ?? {})}`, (a) => a.listEvents(query)),
+  acknowledgeEvent: async (id: string) => (await adapter()).acknowledgeEvent(id),
 
   listScenarios: () => read("scenarios", (a) => a.listScenarios()),
   simulationStatus: () => read("sim-status", (a) => a.simulationStatus()),

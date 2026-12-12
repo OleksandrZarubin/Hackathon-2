@@ -7,6 +7,8 @@ import ResourceLevelBar from "./ResourceLevelBar";
 import ServiceStatusCard from "./ServiceStatusCard";
 import StatusBadge from "./StatusBadge";
 import TelemetryChart from "./TelemetryChart";
+import AnomalyPanel from "./AnomalyPanel";
+import { AcknowledgeButton, EventIcon, EventStatusBadge } from "./EventBits";
 import { OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, StrategyComparisonPanel } from "./OptimizerPanels";
 import { action, comparison, forecast, plan } from "../test/b4Fixtures";
 import userEvent from "@testing-library/user-event";
@@ -59,8 +61,7 @@ describe("shared components", () => {
     render(
       <TelemetryChart
         title="Напруга"
-        section={{ group: "voltage", unit: "V", channels: [{ resource_id: "voltage_v", quantity: "voltage_v", unit: "V", data: [{ ts: 1_765_000_000, value: 229 }, { ts: 1_765_000_060, value: 231 }] }] }}
-        timeBase="epoch"
+        section={{ group: "voltage", unit: "V", channels: [{ resource_id: "voltage_v", quantity: "voltage_v", unit: "V", data: [{ ts: 1_765_000_000, simulation_minute: 0, value: 229 }, { ts: 1_765_000_060, simulation_minute: 1, value: 231 }] }] }}
       />,
     );
     expect(screen.getByRole("figure", { name: "Напруга" })).toBeInTheDocument();
@@ -69,19 +70,53 @@ describe("shared components", () => {
     expect(screen.getByText("231 В")).toBeInTheDocument();
   });
 
-  it("TelemetryChart labels B2 series and uses simulated time", () => {
-    const data = (v: number) => [{ ts: 10, value: v }, { ts: 75, value: v + 1 }];
+  it("TelemetryChart plots simulation_minute and shows the virtual clock from ts", () => {
+    // ts = real UNIX seconds of the virtual instant (run start + minute·60).
+    const data = (v: number) => [{ ts: 1_765_000_600, simulation_minute: 10, value: v }, { ts: 1_765_004_500, simulation_minute: 75, value: v + 1 }];
     render(
       <TelemetryChart
         title="Температура"
         section={{ group: "temperature", unit: "degC", channels: [{ resource_id: "indoor_temperature_c", quantity: "indoor_temperature_c", unit: "degC", data: data(20) }, { resource_id: "outdoor_temperature_c", quantity: "outdoor_temperature_c", unit: "degC", data: data(-3) }] }}
-        timeBase="simMinutes"
       />,
     );
     expect(screen.getByRole("columnheader", { name: "Симульований час" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Віртуальний годинник" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "У приміщенні" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Надворі" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "01:15" })).toBeInTheDocument();
+  });
+
+  it("AnomalyPanel shows unavailable or loading, and a score only when the backend sends one", () => {
+    const { rerender } = render(<AnomalyPanel />);
+    const panel = () => screen.getByRole("region", { name: "ML-оцінка аномалій (Isolation Forest)" });
+    expect(panel()).toHaveTextContent("Недоступно");
+    expect(panel()).toHaveTextContent(/реалізується на бекенді/);
+    rerender(<AnomalyPanel loading />);
+    expect(screen.getByRole("status")).toHaveTextContent("Завантаження оцінки аномалій");
+    rerender(<AnomalyPanel score={0.734} />);
+    expect(panel()).toHaveTextContent("0,73");
+    expect(panel()).toHaveTextContent("Лише дорадча");
+  });
+
+  it("event bits: icon label, lifecycle badge and acknowledge only for active entries", async () => {
+    const acked: string[] = [];
+    const base = createMockAdapter();
+    setApiAdapter({ ...base, acknowledgeEvent: async (id) => (acked.push(id), { ...(await base.listEvents())[0], status: "acknowledged" }) });
+    const done = vi.fn();
+    const { rerender } = render(
+      <>
+        <EventIcon code="grid.outage" />
+        <EventStatusBadge status="active" />
+        <AcknowledgeButton id="e1" status="active" onDone={done} />
+      </>,
+    );
+    expect(screen.getByText("Мережа")).toBeInTheDocument();
+    expect(screen.getByText("Активна")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ознайомлений" }));
+    expect(acked).toEqual(["e1"]);
+    expect(done).toHaveBeenCalled();
+    rerender(<AcknowledgeButton id="e1" status="resolved" />);
+    expect(screen.queryByRole("button", { name: "Ознайомлений" })).not.toBeInTheDocument();
   });
 
   it("optimizer panels show a reason without data and never offer a critical shed", () => {

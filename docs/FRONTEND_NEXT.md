@@ -21,14 +21,10 @@
    Remove it afterwards with `git worktree remove --force <path>`.
 
 ## 1. Priorities (demo first)
-1. **Agreed backend changes** (FRONTEND_STATUS → "Agreed backend decisions"): when the contract arrives, sync types/adapters/mock/tests.
-   - `ts` as virtual Unix seconds + `simulation_minute`: use `simulation_minute` for the sim-time axis, then remove `timeBaseOf()`.
-   - `simulation_run_id`: add to types; optionally filter the journal by run.
-   - Real `ObjectDetail.alerts` and auto-resolved events need no UI emulation — just verify.
-2. **`speed_factor` semantics**: once Developer 1 settles it, restore a unit label on the Demo speed select (now neutral "×N") and align the mock.
-3. **Design:** apply the designer's Resident and Demo layouts by swapping tokens and markup, keeping the components.
+1. **Visual check in Chrome** against the real backend (not done this session — the extension was disconnected): Journal acknowledge flow, chart tooltips with the virtual clock, Demo ×60.
+2. **Design:** if `design/` appears (main page is ready per the team), apply it via `styles/tokens.css` and page markup; keep components and data flow.
+3. **Isolation Forest:** when the contract gains the field/endpoint, feed it into `AnomalyPanel` (`score`, `loading`, `error` props). Never show a placeholder number.
 4. **Event Journal:** `offset` pagination ("load more"); expandable `params` / `decision`.
-5. **Alert acknowledgement:** not in the contract. Propose `POST /alerts/{id}/ack` first.
 
 ## 2. Known limitations
 - Only `school-a1` exists on the backend; the other three objects exist only in the mock.
@@ -42,7 +38,7 @@
 ## 3. Next-session prompt (copy-paste)
 
 ```
-# SEAC — FRONTEND: AGREED CONTRACT CHANGES + DESIGN
+# SEAC — FRONTEND: DESIGN + ISOLATION FOREST
 
 You are Developer 2 (frontend) on SEAC. Branch: feature/frontend only. Do not merge into main.
 Presentation is 13 December.
@@ -52,8 +48,7 @@ design/ (if present), origin/feature/backend (BACKEND_STATUS.md, FRONTEND_API_HA
 Do not change backend/, configs/ or contracts/ without agreement with Developer 1.
 
 1. Sync with the contract: types, mocks with mocks.test.ts, adapters, capabilities. Normalise in src/domain/.
-2. If the contract now has virtual-epoch ts + simulation_minute, simulation_run_id, real ObjectDetail.alerts and
-   auto-resolved events (agreed 2026-12-12): sync types, adapters, mock, tests. Do not emulate anything not in the contract.
+2. If the contract now has the Isolation Forest result: wire it into components/AnomalyPanel.tsx. Otherwise keep "unavailable".
 3. If design/ has the Resident and Demo mockups: apply them through tokens.css and the layout CSS, reusing the components.
 4. Event Journal: offset pagination plus params/decision details.
 5. Check against the real backend in a scratch worktree (see FRONTEND_NEXT.md §0.5), in both EN and UK.

@@ -44,14 +44,27 @@ export interface ObjectSummary {
   alerts: number;
 }
 
+/** Lifecycle of a journal entry / alert (contract 0.3.1). */
+export type EventStatus = "active" | "acknowledged" | "resolved";
+
+/**
+ * Object-scoped projection of an EventJournalEntry (same journal). Contains
+ * the current run's non-resolved events (active + acknowledged).
+ */
 export interface AlertItem {
   id: string;
   object_id: Slug;
-  code: Code;
+  /** Coarse category = first dot-segment of reason_code (grid, battery, water, …). */
+  type: string;
+  reason_code: Code;
   severity: Severity;
+  status: EventStatus;
+  /** When the alert first occurred (ISO-8601). */
+  timestamp: string;
   message: LocalizedText;
-  raised_at: string; // ISO-8601
-  acknowledged: boolean;
+  params: Record<string, string | number | boolean>;
+  acknowledged_at?: string | null;
+  resolved_at?: string | null;
 }
 
 // --- Object Analytics ---
@@ -70,14 +83,15 @@ export interface ResourceState {
   reserve_level?: number | null;
 }
 
+/** Real and virtual time are separate fields (contract 0.3.1). */
 export interface TimeSeriesPoint {
-  /**
-   * Contract (B3/B4): SIMULATED MINUTES from scenario start. Agreed future
-   * change: Unix seconds of virtual time plus a separate simulation_minute.
-   * `domain/quantities.ts#timeBaseOf` handles both, so either works.
-   */
+  /** Real UNIX seconds of the sample's VIRTUAL instant (run start + simulation_minute·60). */
   ts: number;
+  /** Minutes since the current run started — the chart's time axis. */
+  simulation_minute: number;
   value: number;
+  /** Wall-clock time the sample was recorded; audit only, never an axis. */
+  created_at?: string | null;
 }
 
 export interface TimeSeriesChannel {
@@ -168,16 +182,24 @@ export interface MaintenanceItem {
 
 // --- Event Journal ---
 
+/**
+ * active → acknowledged (operator, POST /events/{id}/acknowledge; never
+ * resolves) → resolved (set by the backend when the condition clears; terminal).
+ */
 export interface EventJournalEntry {
   id: string;
   object_id: Slug | null;
+  /** Ties the entry to one start()/reset() lifecycle. */
+  simulation_run_id?: string | null;
   code: Code;
   severity: Severity;
+  status: EventStatus;
   message: LocalizedText;
   params: Record<string, string | number | boolean>;
   raised_at: string;
-  resolved_at: string | null;
-  decision: string | null;
+  acknowledged_at?: string | null;
+  resolved_at?: string | null;
+  decision?: string | null;
 }
 
 // --- Demo Control Panel ---
@@ -185,6 +207,8 @@ export interface EventJournalEntry {
 export interface SimulationStatus {
   /** Object of the active run (one object at a time). */
   object_id: Slug | null;
+  /** New on every start(); null after reset(). Filter GET /events by it for "this run". */
+  simulation_run_id?: string | null;
   scenario_id: Slug | null;
   /** Scenario loaded and not finished/stopped/reset. */
   running: boolean;
@@ -192,7 +216,7 @@ export interface SimulationStatus {
   auto_running: boolean;
   sim_time: number; // simulated minutes
   real_time: number; // wall-clock seconds
-  /** Simulated minutes per real second while auto_running. */
+  /** Virtual-time acceleration: ×60 = one virtual minute per real second. */
   speed_factor: number;
 }
 
@@ -200,7 +224,7 @@ export interface SimulationStatus {
 export interface StartSimulationRequest {
   object_id: Slug;
   scenario_id: Slug;
-  /** Default 1.0; used by the auto-advance loop once resumed. */
+  /** Virtual-time acceleration (×60 = 1 virtual min per real s). Default 1.0. */
   speed_factor?: number;
 }
 

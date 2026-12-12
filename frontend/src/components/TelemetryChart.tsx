@@ -5,30 +5,31 @@
  * - Series colours follow the palette order within the chart (validated
  *   adjacent pairs). Channel order comes from the API and is stable across
  *   polls, so a series keeps its colour.
- * - X axis: wall-clock time (contract: epoch seconds) or simulated time
- *   since scenario start (backend B2 sends simulated minutes).
+ * - X axis: `simulation_minute` (contract 0.3.1: the chart's time axis).
+ *   The tooltip and table also show the virtual clock from `ts` (real UNIX
+ *   seconds of the virtual instant). `created_at` is audit-only, never used.
  * - Legend only with ≥ 2 series; tooltip + crosshair; data table view.
  */
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatClock, formatNumber, formatQuantity, formatSimTime, unitLabel } from "../domain/format";
-import { channelKey, isTelemetryKey, type ChartSection, type TimeBase } from "../domain/quantities";
+import { channelKey, isTelemetryKey, type ChartSection } from "../domain/quantities";
 import { useSeriesColors } from "../hooks/useSeriesColors";
 import { useLocalized } from "../i18n/localized";
 
 interface Props {
   title: string;
   section: ChartSection;
-  timeBase: TimeBase;
   height?: number;
 }
 
-type Row = { ts: number } & Record<string, number>;
+/** `m` = simulation minute (x), `ts` = virtual instant (UNIX s). */
+type Row = { m: number; ts: number } & Record<string, number>;
 
 const TABLE_ROWS = 12;
 
-export default function TelemetryChart({ title, section, timeBase, height = 220 }: Props) {
+export default function TelemetryChart({ title, section, height = 220 }: Props) {
   const { t } = useTranslation();
   const { lang } = useLocalized();
   const colors = useSeriesColors();
@@ -44,22 +45,24 @@ export default function TelemetryChart({ title, section, timeBase, height = 220 
   );
 
   const rows = useMemo(() => {
-    const byTs = new Map<number, Row>();
+    const byMinute = new Map<number, Row>();
     for (const c of section.channels) {
       const key = channelKey(c);
       for (const p of c.data) {
-        const row = byTs.get(p.ts) ?? ({ ts: p.ts } as Row);
+        const row = byMinute.get(p.simulation_minute) ?? ({ m: p.simulation_minute, ts: p.ts } as Row);
         row[key] = p.value;
-        byTs.set(p.ts, row);
+        byMinute.set(p.simulation_minute, row);
       }
     }
-    return [...byTs.values()].sort((a, b) => a.ts - b.ts);
+    return [...byMinute.values()].sort((a, b) => a.m - b.m);
   }, [section]);
+  const tsAt = useMemo(() => new Map(rows.map((r) => [r.m, r.ts])), [rows]);
 
   const unit = unitLabel(section.unit, t);
   const fmtValue = (v: number) => formatQuantity(v, section.unit, lang, t);
-  const fmtTick = (v: number) => (timeBase === "simMinutes" ? formatSimTime(v, t) : formatClock(v, lang, false));
-  const fmtTime = (v: number) => (timeBase === "simMinutes" ? t("charts.simTimeAt", { time: formatSimTime(v, t) }) : formatClock(v, lang));
+  const fmtTick = (m: number) => formatSimTime(m, t);
+  const virtualClock = (ts: number | undefined) => (typeof ts === "number" ? formatClock(new Date(ts * 1000), lang, false) : t("common.notAvailable"));
+  const fmtTime = (m: number) => t("charts.simTimeAtVirtual", { time: formatSimTime(m, t), clock: virtualClock(tsAt.get(m)) });
 
   if (rows.length === 0) {
     return (
@@ -80,10 +83,9 @@ export default function TelemetryChart({ title, section, timeBase, height = 220 
           <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
             <CartesianGrid stroke={colors.grid} strokeDasharray="2 4" vertical={false} />
             <XAxis
-              dataKey="ts"
+              dataKey="m"
               type="number"
               domain={["dataMin", "dataMax"]}
-              scale={timeBase === "epoch" ? "time" : "linear"}
               tickFormatter={fmtTick}
               stroke={colors.axis}
               tick={{ fontSize: 12, fill: colors.text }}
@@ -119,7 +121,8 @@ export default function TelemetryChart({ title, section, timeBase, height = 220 
           <caption className="visually-hidden">{title}</caption>
           <thead>
             <tr>
-              <th scope="col">{timeBase === "simMinutes" ? t("charts.simTime") : t("charts.time")}</th>
+              <th scope="col">{t("charts.simTime")}</th>
+              <th scope="col">{t("charts.virtualClock")}</th>
               {series.map((s) => (
                 <th scope="col" key={s.key}>
                   {s.name}
@@ -129,8 +132,9 @@ export default function TelemetryChart({ title, section, timeBase, height = 220 
           </thead>
           <tbody>
             {rows.slice(-TABLE_ROWS).map((r) => (
-              <tr key={r.ts}>
-                <td>{timeBase === "simMinutes" ? formatSimTime(r.ts, t) : formatClock(r.ts, lang)}</td>
+              <tr key={r.m}>
+                <td>{formatSimTime(r.m, t)}</td>
+                <td>{virtualClock(r.ts)}</td>
                 {series.map((s) => (
                   <td key={s.key}>{r[s.key] !== undefined ? fmtValue(r[s.key]) : t("common.notAvailable")}</td>
                 ))}

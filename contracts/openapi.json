@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SEAC API",
-    "version": "0.3.0",
-    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1. Phase B3/B4: Autonomy Forecast, Resource Optimization, Strategy Comparison, auto-advance simulation."
+    "version": "0.3.1",
+    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1. Phase B3/B4 + frontend feedback follow-up: event lifecycle (active/acknowledged/resolved), real alerts, simulation_run_id, corrected telemetry timestamps."
   },
   "servers": [{ "url": "http://localhost:8000", "description": "Local dev" }],
   "security": [],
@@ -90,7 +90,8 @@
     "/api/v1/objects/{object_id}/alerts": {
       "get": {
         "operationId": "get_object_alerts",
-        "summary": "Active alerts for one object",
+        "summary": "Real active/acknowledged alerts for the object's CURRENT simulation run",
+        "description": "Built from the Event Journal (same source as GET /events), not a separate store. Empty when no simulation is running for this object — there is no 'current run' to show; resolved/historical alerts remain reachable via GET /events.",
         "tags": ["objects"],
         "parameters": [
           { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } }
@@ -111,9 +112,12 @@
       "get": {
         "operationId": "list_events",
         "summary": "Event Journal",
+        "description": "History is never deleted by a simulation reset. Pass simulation_run_id (from GET /simulation/status) to see only the current run; omit it to see all history across runs.",
         "tags": ["events"],
         "parameters": [
           { "name": "object_id", "in": "query", "schema": { "type": "string" } },
+          { "name": "simulation_run_id", "in": "query", "schema": { "type": "string" }, "description": "Filter to one simulation run." },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["active", "acknowledged", "resolved"] } },
           { "name": "severity", "in": "query", "schema": { "type": "string", "enum": ["info", "warning", "critical"] } },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } },
           { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
@@ -127,6 +131,21 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/acknowledge": {
+      "post": {
+        "operationId": "acknowledge_event",
+        "summary": "Operator action: active -> acknowledged. Never resolves the event (S-4-style: journaling only).",
+        "tags": ["events"],
+        "security": [{ "demoToken": [] }],
+        "parameters": [
+          { "name": "event_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Acknowledged", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventJournalEntry" } } } },
+          "404": { "description": "Unknown event, or already resolved" }
         }
       }
     },
@@ -405,15 +424,20 @@
       },
       "AlertItem": {
         "type": "object",
-        "required": ["id", "object_id", "code", "severity", "message", "raised_at", "acknowledged"],
+        "description": "A trimmed, object-scoped projection of EventJournalEntry (same underlying journal, not a separate store) — breaking shape change from the old {code, acknowledged: bool} shape.",
+        "required": ["id", "object_id", "type", "reason_code", "severity", "status", "timestamp", "message", "params"],
         "properties": {
           "id": { "type": "string" },
           "object_id": { "type": "string" },
-          "code": { "type": "string" },
+          "type": { "type": "string", "description": "Coarse category — the first dot-segment of reason_code, e.g. 'battery', 'water', 'fuel', 'power', 'dep'." },
+          "reason_code": { "type": "string", "description": "Was called 'code' before this change." },
           "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+          "status": { "type": "string", "enum": ["active", "acknowledged", "resolved"], "description": "Replaces the old boolean 'acknowledged' field." },
+          "timestamp": { "type": "string", "format": "date-time", "description": "When the alert first occurred (the underlying event's raised_at)." },
           "message": { "$ref": "#/components/schemas/LocalizedText" },
-          "raised_at": { "type": "string", "format": "date-time" },
-          "acknowledged": { "type": "boolean" }
+          "params": { "type": "object", "description": "For EN/UK localization alongside reason_code — new field." },
+          "acknowledged_at": { "type": ["string", "null"], "format": "date-time" },
+          "resolved_at": { "type": ["string", "null"], "format": "date-time" }
         }
       },
       "ResourceState": {
@@ -431,10 +455,13 @@
       },
       "TimeSeriesPoint": {
         "type": "object",
-        "required": ["ts", "value"],
+        "description": "Real and virtual time are kept separate, never mixed into one field (frontend feedback).",
+        "required": ["ts", "simulation_minute", "value"],
         "properties": {
-          "ts": { "type": "number", "description": "Simulated minutes from scenario start (NOT unix epoch, despite the field name — see docs/FRONTEND_API_HANDOFF.md)." },
-          "value": { "type": "number" }
+          "ts": { "type": "number", "description": "A real UNIX timestamp (seconds) for this sample's VIRTUAL simulation instant: run_started_at_unix + simulation_minute*60. NOT the wall-clock time the sample was recorded." },
+          "simulation_minute": { "type": "number", "description": "Minutes since the current simulation run started. This is what 'ts' used to (incorrectly) hold." },
+          "value": { "type": "number" },
+          "created_at": { "type": ["string", "null"], "format": "date-time", "description": "The real wall-clock time this sample was recorded, for audit only — never the chart's time axis." }
         }
       },
       "TimeSeriesChannel": {
@@ -467,15 +494,19 @@
       },
       "EventJournalEntry": {
         "type": "object",
-        "required": ["id", "code", "severity", "message", "params", "raised_at"],
+        "description": "Lifecycle (frontend feedback): active -> acknowledged is an operator action (POST /events/{id}/acknowledge) that never resolves the event; active/acknowledged -> resolved happens only when the underlying condition actually clears. resolved is terminal.",
+        "required": ["id", "code", "severity", "status", "message", "params", "raised_at"],
         "properties": {
           "id": { "type": "string" },
           "object_id": { "type": ["string", "null"] },
+          "simulation_run_id": { "type": ["string", "null"], "description": "Ties this entry to one start()/reset() lifecycle — new field." },
           "code": { "type": "string" },
           "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+          "status": { "type": "string", "enum": ["active", "acknowledged", "resolved"], "description": "New field." },
           "message": { "$ref": "#/components/schemas/LocalizedText" },
           "params": { "type": "object" },
           "raised_at": { "type": "string", "format": "date-time" },
+          "acknowledged_at": { "type": ["string", "null"], "format": "date-time", "description": "New field." },
           "resolved_at": { "type": ["string", "null"], "format": "date-time" },
           "decision": { "type": ["string", "null"] }
         }
@@ -485,6 +516,7 @@
         "required": ["running", "auto_running", "sim_time", "real_time", "speed_factor"],
         "properties": {
           "object_id": { "type": ["string", "null"] },
+          "simulation_run_id": { "type": ["string", "null"], "description": "New per start(); null after reset(). Pass to GET /events as simulation_run_id for 'this run only'." },
           "scenario_id": { "type": ["string", "null"] },
           "running": { "type": "boolean", "description": "Scenario loaded and not finished/reset/stopped." },
           "auto_running": { "type": "boolean", "description": "New in Phase B4 — whether the background auto-advance loop is currently stepping." },

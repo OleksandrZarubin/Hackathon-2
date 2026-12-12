@@ -1,20 +1,26 @@
 /**
- * Event Journal — polled, filterable (object + severity server-side via the
- * contract's query params; state + code client-side).
+ * Event Journal — polled, filterable. Object, severity, lifecycle status and
+ * simulation run are server-side filters (contract 0.3.1); text search is
+ * client-side. Default scope: the current run (as the backend recommends),
+ * with a toggle to browse all history. Reset never deletes history.
  */
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import DataFreshness from "../../components/DataFreshness";
+import { AcknowledgeButton, EventIcon, EventStatusBadge } from "../../components/EventBits";
+import { useEventText } from "../../hooks/useEventText";
 import ObjectSelector from "../../components/ObjectSelector";
 import QueryState from "../../components/QueryState";
 import { formatDateTime } from "../../domain/format";
+import { EVENT_STATUSES } from "../../domain/events";
 import { SEVERITIES } from "../../domain/status";
 import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { useLocalized } from "../../i18n/localized";
-import type { Severity } from "../../types/api";
+import type { EventStatus, Severity } from "../../types/api";
 
-type StateFilter = "" | "active" | "resolved";
+type StateFilter = "" | EventStatus;
+type RunScope = "current" | "all";
 const LIMIT = 200;
 
 export default function EventsPage() {
@@ -24,9 +30,19 @@ export default function EventsPage() {
   const [severity, setSeverity] = useState<Severity | "">("");
   const [state, setState] = useState<StateFilter>("");
   const [code, setCode] = useState("");
+  const [scope, setScope] = useState<RunScope>("current");
+  const text = useEventText();
 
   const objects = useApiQuery(() => api.listObjects(), []);
-  const q = useApiQuery(() => api.listEvents({ object_id: objectId || undefined, severity: severity || undefined, limit: LIMIT }), [objectId, severity], { pollMs: POLL.events });
+  const sim = useApiQuery(() => api.simulationStatus(), [], { pollMs: POLL.live });
+  const runId = sim.data?.simulation_run_id ?? null;
+  // "Current run" only narrows the list when a run exists; otherwise all history is shown.
+  const runFilter = scope === "current" && runId ? runId : undefined;
+  const q = useApiQuery(
+    () => api.listEvents({ object_id: objectId || undefined, severity: severity || undefined, status: state || undefined, simulation_run_id: runFilter, limit: LIMIT }),
+    [objectId, severity, state, runFilter],
+    { pollMs: POLL.events },
+  );
 
   const objectName = (id: string | null) => {
     if (!id) return t("events.system");
@@ -37,11 +53,11 @@ export default function EventsPage() {
   const visible = useMemo(() => {
     const needle = code.trim().toLowerCase();
     return (q.data ?? []).filter(
-      (e) => (!state || (state === "resolved") === (e.resolved_at !== null)) && (!needle || e.code.toLowerCase().includes(needle) || loc(e.message).toLowerCase().includes(needle)),
+      (e) => !needle || e.code.toLowerCase().includes(needle) || text(e.code, e.message).toLowerCase().includes(needle),
     );
-  }, [q.data, state, code, loc]);
+  }, [q.data, code, text]);
 
-  const filtersActive = !!(objectId || severity || state || code);
+  const filtersActive = !!(objectId || severity || state || code || scope !== "current");
 
   return (
     <section className="page">
@@ -67,9 +83,20 @@ export default function EventsPage() {
           <label htmlFor="ev-state">{t("events.state")}</label>
           <select id="ev-state" value={state} onChange={(e) => setState(e.target.value as StateFilter)}>
             <option value="">{t("common.all")}</option>
-            <option value="active">{t("events.active")}</option>
-            <option value="resolved">{t("events.resolvedState")}</option>
+            {EVENT_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {t(`eventStatus.${st}`)}
+              </option>
+            ))}
           </select>
+        </div>
+        <div className="field">
+          <label htmlFor="ev-run">{t("events.run")}</label>
+          <select id="ev-run" value={scope} onChange={(e) => setScope(e.target.value as RunScope)}>
+            <option value="current">{t("events.currentRun")}</option>
+            <option value="all">{t("events.allRuns")}</option>
+          </select>
+          {scope === "current" && !runId && <span className="muted small">{t("events.noCurrentRun")}</span>}
         </div>
         <div className="field">
           <label htmlFor="ev-code">{t("events.search")}</label>
@@ -84,6 +111,7 @@ export default function EventsPage() {
               setSeverity("");
               setState("");
               setCode("");
+              setScope("current");
             }}
           >
             {t("common.resetFilters")}
@@ -102,21 +130,28 @@ export default function EventsPage() {
                 <th scope="col">{t("events.object")}</th>
                 <th scope="col">{t("events.message")}</th>
                 <th scope="col">{t("events.code")}</th>
-                <th scope="col">{t("events.resolved")}</th>
+                <th scope="col">{t("events.status")}</th>
                 <th scope="col">{t("events.decision")}</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((ev) => (
-                <tr key={ev.id} className={ev.resolved_at ? "row--resolved" : undefined}>
-                  <td className={`severity severity--${ev.severity}`}>{t(`common.severity.${ev.severity}`)}</td>
+                <tr key={ev.id} className={ev.status === "resolved" ? "row--resolved" : undefined}>
+                  <td className={`severity severity--${ev.severity}`}>
+                    <EventIcon code={ev.code} /> {t(`common.severity.${ev.severity}`)}
+                  </td>
                   <td>{formatDateTime(ev.raised_at, lang)}</td>
                   <td>{objectName(ev.object_id)}</td>
-                  <td>{loc(ev.message)}</td>
+                  <td>{text(ev.code, ev.message)}</td>
                   <td>
                     <code>{ev.code}</code>
                   </td>
-                  <td>{ev.resolved_at ? formatDateTime(ev.resolved_at, lang) : <strong>{t("events.active")}</strong>}</td>
+                  <td>
+                    <EventStatusBadge status={ev.status} />
+                    {ev.status === "resolved" && ev.resolved_at && <div className="muted small">{formatDateTime(ev.resolved_at, lang)}</div>}
+                    {ev.status === "acknowledged" && ev.acknowledged_at && <div className="muted small">{formatDateTime(ev.acknowledged_at, lang)}</div>}
+                    <AcknowledgeButton id={ev.id} status={ev.status} onDone={q.refresh} />
+                  </td>
                   <td>{ev.decision ?? t("common.notAvailable")}</td>
                 </tr>
               ))}

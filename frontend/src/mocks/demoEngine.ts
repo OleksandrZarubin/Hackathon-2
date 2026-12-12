@@ -37,7 +37,7 @@ import type {
 } from "../types/api";
 import { mockEvents, mockObjects, mockScenarios, type MockChannelSpec, type MockObjectFixture } from "./index";
 
-export const DEFAULT_SPEED_FACTOR = 1; // simulated minutes per real second (backend default)
+export const DEFAULT_SPEED_FACTOR = 60; // virtual-time acceleration: ×60 = 1 virtual minute per real second
 const HISTORY_MINUTES = 120;
 const MAX_POINTS = 720;
 const MAX_STEPS_PER_READ = 2880;
@@ -78,6 +78,9 @@ export class DemoEngine {
   /** Simulated epoch (unix seconds) at sim_time = 0. */
   private readonly epochS: number;
   private seq = 0;
+  private runSeq = 0;
+  /** Unix seconds of the current run's virtual minute 0. */
+  private runEpochS = 0;
 
   constructor(now: () => number = () => Date.now()) {
     this.now = now;
@@ -101,7 +104,7 @@ export class DemoEngine {
       category: o.base.category,
       status: o.status,
       autonomy_hours: null, // the mock never fabricates a forecast
-      alerts: o.alerts.filter((a) => !a.acknowledged).length,
+      alerts: o.alerts.length, // contract: exactly len(detail.alerts)
     }));
   }
 
@@ -141,7 +144,7 @@ export class DemoEngine {
       this.resetState();
       this.sim = { ...this.sim, scenario_id: scenarioId, object_id: objectId };
     }
-    this.sim = { ...this.sim, running: true, auto_running: false, speed_factor: speedFactor ?? this.sim.speed_factor };
+    this.sim = { ...this.sim, simulation_run_id: `mock-run-${++this.runSeq}`, running: true, auto_running: false, speed_factor: speedFactor ?? this.sim.speed_factor };
     this.runningSince = null;
     this.journal(null, "simulation.started", "info", { en: "Simulation started", uk: "Симуляцію запущено" }, { scenario_id: scenarioId });
   }
@@ -260,12 +263,13 @@ export class DemoEngine {
   }
 
   private resetState() {
-    this.sim = { scenario_id: null, object_id: null, running: false, auto_running: false, sim_time: 0, real_time: 0, speed_factor: this.sim?.speed_factor ?? DEFAULT_SPEED_FACTOR };
+    this.sim = { scenario_id: null, object_id: null, simulation_run_id: null, running: false, auto_running: false, sim_time: 0, real_time: 0, speed_factor: this.sim?.speed_factor ?? DEFAULT_SPEED_FACTOR };
     this.runningSince = null;
     this.carryMinutes = 0;
-    // Resolve anything left open by a previous run.
+    this.runEpochS = this.epochS;
+    // Resolve anything left open by a previous run (history itself is kept).
     const ts = new Date(this.now()).toISOString();
-    for (const e of this.events) if (e.resolved_at === null && e.severity !== "info") e.resolved_at = ts;
+    for (const e of this.events) if (e.status !== "resolved") Object.assign(e, { status: "resolved", resolved_at: ts });
     this.objects = new Map(
       mockObjects.map((f) => {
         const o: ObjState = {
@@ -298,7 +302,7 @@ export class DemoEngine {
         const r = o.resources.find((x) => x.resource_id === spec.resource_id);
         const drift = o.base.mock.drift.normal[spec.resource_id] ?? 0;
         const level = r ? this.clamp(r, r.level - drift * back) : 0;
-        ch.data.push({ ts: this.epochS + minute * 60, value: this.channelValue(o, spec, level, minute) });
+        ch.data.push(this.point(minute, this.channelValue(o, spec, level, minute)));
       });
     }
     this.sample(o);
@@ -310,7 +314,7 @@ export class DemoEngine {
     const elapsedS = (t - this.runningSince) / 1000;
     this.runningSince = t;
     this.sim = { ...this.sim, real_time: this.sim.real_time + elapsedS };
-    const minutes = elapsedS * this.sim.speed_factor + this.carryMinutes;
+    const minutes = (elapsedS * this.sim.speed_factor) / 60 + this.carryMinutes;
     const steps = Math.floor(minutes);
     this.carryMinutes = minutes - steps;
     for (let i = 0; i < Math.min(steps, MAX_STEPS_PER_READ) && this.sim.running; i++) this.stepOnce();
@@ -357,13 +361,12 @@ export class DemoEngine {
 
   private sample(o: ObjState) {
     const minute = this.sim.sim_time;
-    const ts = this.epochS + minute * 60;
     o.channels.forEach((ch, i) => {
       const spec = o.base.mock.channels[i];
       const r = o.resources.find((x) => x.resource_id === spec.resource_id);
-      const point = { ts, value: this.channelValue(o, spec, r?.level ?? 0, minute) };
+      const point = this.point(minute, this.channelValue(o, spec, r?.level ?? 0, minute));
       const last = ch.data[ch.data.length - 1];
-      if (last && last.ts === ts) ch.data[ch.data.length - 1] = point;
+      if (last && last.simulation_minute === minute) ch.data[ch.data.length - 1] = point;
       else ch.data.push(point);
       if (ch.data.length > MAX_POINTS) ch.data.splice(0, ch.data.length - MAX_POINTS);
     });
@@ -427,28 +430,50 @@ export class DemoEngine {
     o.alerts = o.alerts.filter((a) => {
       if (wanted.has(a.id.split("@")[1])) return true;
       const ev = this.events.find((e) => e.id === a.id);
-      if (ev) ev.resolved_at = nowIso;
+      if (ev) Object.assign(ev, { status: "resolved", resolved_at: nowIso });
       return false;
     });
     for (const [key, w] of wanted) {
       if (o.alerts.some((a) => a.id.split("@")[1] === key)) continue;
       const id = `mock-${++this.seq}@${key}`;
-      o.alerts.push({ id, object_id: o.base.id, code: w.code, severity: w.severity, message: w.message, raised_at: nowIso, acknowledged: false });
-      this.events.unshift({ id, object_id: o.base.id, code: w.code, severity: w.severity, message: w.message, params: { ...w.params, source: MOCK_SOURCE, sim_minute: this.sim.sim_time }, raised_at: nowIso, resolved_at: null, decision: null });
+      o.alerts.push({ id, object_id: o.base.id, type: w.code.split(".")[0], reason_code: w.code, severity: w.severity, status: "active", timestamp: nowIso, message: w.message, params: w.params, acknowledged_at: null, resolved_at: null });
+      this.events.unshift({ id, object_id: o.base.id, simulation_run_id: this.sim.simulation_run_id ?? null, code: w.code, severity: w.severity, status: "active", message: w.message, params: { ...w.params, source: MOCK_SOURCE, sim_minute: this.sim.sim_time }, raised_at: nowIso, acknowledged_at: null, resolved_at: null, decision: null });
     }
   }
 
   private journal(objectId: string | null, code: string, severity: EventJournalEntry["severity"], message: LocalizedText, params: EventJournalEntry["params"], decision: string | null = null) {
+    const nowIso = new Date(this.now()).toISOString();
+    // One-off records are journalled as already resolved (as the backend does).
     this.events.unshift({
       id: `mock-${++this.seq}`,
       object_id: objectId,
+      simulation_run_id: this.sim?.simulation_run_id ?? null,
       code,
       severity,
+      status: "resolved",
       message,
       params: { ...params, source: MOCK_SOURCE },
-      raised_at: new Date(this.now()).toISOString(),
-      resolved_at: null,
+      raised_at: nowIso,
+      acknowledged_at: null,
+      resolved_at: nowIso,
       decision,
     });
+  }
+
+  /** Operator acknowledgement: active → acknowledged; never resolves. */
+  acknowledge(eventId: string): EventJournalEntry {
+    this.advance();
+    const ev = this.events.find((e) => e.id === eventId);
+    if (!ev || ev.status === "resolved") throw new UnknownEntityError(eventId);
+    if (ev.status === "active") {
+      const at = new Date(this.now()).toISOString();
+      Object.assign(ev, { status: "acknowledged", acknowledged_at: at });
+      for (const o of this.objects.values()) for (const a of o.alerts) if (a.id === eventId) Object.assign(a, { status: "acknowledged", acknowledged_at: at });
+    }
+    return structuredClone(ev);
+  }
+
+  private point(minute: number, value: number) {
+    return { ts: this.runEpochS + minute * 60, simulation_minute: minute, value, created_at: new Date(this.now()).toISOString() };
   }
 }

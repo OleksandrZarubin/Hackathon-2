@@ -146,3 +146,11 @@
 .plan-status--infeasible { color: var(--status-critical); }
 .optimizer-card--wide { grid-column: 1 / -1; }
 .live-chip--warn { color: var(--status-degraded); }
+
+/* Event lifecycle (contract 0.3.1) */
+.event-icon { display: inline-block; min-width: 1.4em; text-align: center; }
+.event-status { display: inline-block; padding: 0 0.4em; border-radius: var(--radius); font-size: var(--font-size-small); font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.event-status--active { color: var(--status-critical); }
+.event-status--acknowledged { color: var(--status-degraded); }
+.event-status--resolved { color: var(--text-muted); }
+.button--small { padding: 0.1em 0.6em; font-size: var(--font-size-small); }

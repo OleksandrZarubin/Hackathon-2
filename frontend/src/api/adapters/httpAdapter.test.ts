@@ -78,6 +78,8 @@ describe("http adapter", () => {
     await api.compareStrategies({ target_horizon_minutes: 1440, forecast_horizon_minutes: 2880 });
     await api.virtualExecute({ shed_consumer_ids: ["gym"], horizon_minutes: 4320 });
     await api.savePlan([]);
+    await api.listEvents({ simulation_run_id: "run-1", status: "active" });
+    await api.acknowledgeEvent("e/1");
     const calls = fetchImpl.mock.calls.map((c) => {
       const [url, init] = c as unknown as [string, RequestInit];
       return `${init.method} ${url}${init.body ? ` ${String(init.body)}` : ""}`;
@@ -93,6 +95,8 @@ describe("http adapter", () => {
       "GET /api/v1/simulation/compare?target_horizon_minutes=1440&forecast_horizon_minutes=2880",
       'POST /api/v1/simulation/plan/virtual-execute {"shed_consumer_ids":["gym"],"horizon_minutes":4320}',
       "POST /api/v1/simulation/plan/save []",
+      "GET /api/v1/events?simulation_run_id=run-1&status=active",
+      "POST /api/v1/events/e%2F1/acknowledge",
     ]);
   });
 

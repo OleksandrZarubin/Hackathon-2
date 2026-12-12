@@ -55,7 +55,7 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
         return engine
           .getObject(id)
           .timeseries.filter((c) => !q.resource || c.resource_id === q.resource)
-          .map((c) => ({ ...c, data: (q.since !== undefined ? c.data.filter((p) => p.ts >= q.since!) : c.data).slice(-limit) }));
+          .map((c) => ({ ...c, data: (q.since !== undefined ? c.data.filter((p) => p.simulation_minute >= q.since!) : c.data).slice(-limit) }));
       }),
     getObjectAlerts: (id) => respond(`/api/v1/objects/${id}/alerts`, () => engine.getObject(id).alerts),
 
@@ -66,10 +66,14 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
         return engine
           .listEvents()
           .filter((e) => !q.object_id || e.object_id === q.object_id)
+          .filter((e) => !q.simulation_run_id || e.simulation_run_id === q.simulation_run_id)
+          .filter((e) => !q.status || e.status === q.status)
           .filter((e) => !q.severity || e.severity === q.severity)
           .sort((a, b) => b.raised_at.localeCompare(a.raised_at))
           .slice(offset, offset + limit);
       }),
+
+    acknowledgeEvent: (id) => respond(`/api/v1/events/${id}/acknowledge`, () => engine.acknowledge(id)),
 
     listScenarios: () => respond("/api/v1/simulation/scenarios", scenarios),
     simulationStatus: () => respond("/api/v1/simulation/status", () => engine.status()),

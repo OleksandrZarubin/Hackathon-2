@@ -60,6 +60,10 @@ describe("mock fixtures match contracts/openapi.json (+ proposed fields)", () =>
       expect(isLocalized(e.message)).toBe(true);
       expect(Number.isNaN(Date.parse(e.raised_at))).toBe(false);
       expect(e.object_id === null || mockObjects.some((o) => o.id === e.object_id)).toBe(true);
+      // Contract 0.3.1 lifecycle: historical entries are resolved and carry a run id.
+      expect(["active", "acknowledged", "resolved"]).toContain(e.status);
+      expect(e.status === "resolved" ? typeof e.resolved_at : null).toBe(e.status === "resolved" ? "string" : null);
+      expect(typeof e.simulation_run_id).toBe("string");
     }
   });
 

@@ -13,19 +13,21 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import AlertBadge from "../../components/AlertBadge";
+import { AcknowledgeButton, EventIcon, EventStatusBadge } from "../../components/EventBits";
+import { useEventText } from "../../hooks/useEventText";
 import AutonomyIndicator from "../../components/AutonomyIndicator";
 import ConsumersTable from "../../components/ConsumersTable";
 import DataFreshness from "../../components/DataFreshness";
 import ObjectSelector from "../../components/ObjectSelector";
 import LiveStateNote from "../../components/LiveStateNote";
-import PlaceholderPanel from "../../components/PlaceholderPanel";
+import AnomalyPanel from "../../components/AnomalyPanel";
 import QueryState from "../../components/QueryState";
 import ResourceCard from "../../components/ResourceCard";
 import StatusBadge from "../../components/StatusBadge";
 import TelemetryChart from "../../components/TelemetryChart";
 import { EmptyState } from "../../components/states";
-import { formatDateTime, formatNumber } from "../../domain/format";
-import { buildChartSections, CHART_GROUPS, timeBaseOf, withRequiredSections, type ChartGroup } from "../../domain/quantities";
+import { formatDateTime } from "../../domain/format";
+import { buildChartSections, CHART_GROUPS, withRequiredSections, type ChartGroup } from "../../domain/quantities";
 import { severityRank } from "../../domain/status";
 import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { rememberObject, SELECTED_OBJECT_KEY } from "../../hooks/useSelectedObject";
@@ -94,6 +96,7 @@ export default function AnalyticsPage() {
               seriesError={series.error}
               active={active}
               runtime={active && runtime.data?.object_id === objectId ? runtime.data : null}
+              onAlertsChanged={detail.refresh}
             />
           )}
           <DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale || series.isStale} pollMs={detail.pollMs} />
@@ -110,15 +113,17 @@ interface AnalyticsProps {
   seriesError: unknown;
   active: boolean;
   runtime: RuntimeStateResponse | null;
+  /** Re-read the detail after an operator acknowledged an alert. */
+  onAlertsChanged: () => void | Promise<void>;
 }
 
-function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active, runtime }: AnalyticsProps) {
+function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active, runtime, onAlertsChanged }: AnalyticsProps) {
   const { t } = useTranslation();
+  const eventText = useEventText();
   const { lang, loc } = useLocalized();
 
 
   const shown = useMemo(() => withRequiredSections(buildChartSections(channels), REQUIRED_SECTIONS), [channels]);
-  const timeBase = timeBaseOf(channels);
 
   const consumers = detail.consumers ?? (runtime ? runtimeConsumers(runtime) : undefined);
   const alerts = [...detail.alerts].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
@@ -134,7 +139,7 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active,
           <StatusBadge status={detail.status} size="lg" />
           <AutonomyIndicator autonomy={detail.autonomy_hours} />
           <span>
-            {t("analytics.activeAlerts")} <AlertBadge count={alerts.filter((a) => !a.acknowledged).length} severity={alerts[0]?.severity} />
+            {t("analytics.activeAlerts")} <AlertBadge count={alerts.filter((a) => a.status === "active").length} severity={alerts[0]?.severity} />
           </span>
         </div>
       </div>
@@ -155,11 +160,11 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active,
       <section className="section" aria-labelledby="an-telemetry">
         <h3 id="an-telemetry">{t("analytics.telemetry")}</h3>
         {seriesError && channels.length === 0 ? <p className="muted">{t("charts.loadFailed")}</p> : null}
-        {timeBase === "simMinutes" && <p className="muted small">{t("charts.simTimeNote")}</p>}
+        <p className="muted small">{t("charts.simTimeNote")}</p>
         <div className="chart-grid">
           {shown.map((s) =>
             s.channels.length > 0 ? (
-              <TelemetryChart key={`${s.group}|${s.unit}`} title={t(`charts.group.${s.group}`)} section={s} timeBase={timeBase} />
+              <TelemetryChart key={`${s.group}|${s.unit}`} title={t(`charts.group.${s.group}`)} section={s} />
             ) : (
               <figure key={s.group} className="chart chart--empty">
                 <figcaption className="chart__title">{t(`charts.group.${s.group}`)}</figcaption>
@@ -239,8 +244,9 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active,
           <ul className="alert-list">
             {alerts.map((a) => (
               <li key={a.id} className={`alert-list__item alert-list__item--${a.severity}`}>
-                <strong>{t(`common.severity.${a.severity}`)}</strong> {loc(a.message)} <code className="small">{a.code}</code>
-                <span className="muted small"> · {formatDateTime(a.raised_at, lang)}</span>
+                <EventIcon code={a.type} /> <strong>{t(`common.severity.${a.severity}`)}</strong> {eventText(a.reason_code, a.message)} <code className="small">{a.reason_code}</code>{" "}
+                <EventStatusBadge status={a.status} />
+                <span className="muted small"> · {formatDateTime(a.timestamp, lang)}</span> <AcknowledgeButton id={a.id} status={a.status} onDone={onAlertsChanged} />
               </li>
             ))}
           </ul>
@@ -250,15 +256,7 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active,
       <OptimizerSection key={detail.id} objectId={detail.id} active={active} runtime={runtime} />
 
       <div className="card-grid card-grid--wide">
-        {typeof detail.anomaly_score === "number" ? (
-          <section className="card" aria-label={t("placeholder.anomaly.title")}>
-            <h3 className="card__title">{t("placeholder.anomaly.title")}</h3>
-            <p className="hero-card__value">{formatNumber(detail.anomaly_score, lang, 2)}</p>
-            <p className="muted small">{t("placeholder.anomaly.advisory")}</p>
-          </section>
-        ) : (
-          <PlaceholderPanel title={t("placeholder.anomaly.title")} reason={t("placeholder.anomaly.reason")} />
-        )}
+        <AnomalyPanel score={detail.anomaly_score} />
       </div>
     </>
   );

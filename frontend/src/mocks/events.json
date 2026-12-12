@@ -2,8 +2,10 @@
   {
     "id": "evt-001",
     "object_id": "hospital-b2",
+    "simulation_run_id": "mock-run-history",
     "code": "grid.outage",
     "severity": "critical",
+    "status": "resolved",
     "message": {
       "en": "Grid power lost",
       "uk": "Відключення від мережі"
@@ -12,14 +14,17 @@
       "duration_minutes": 65
     },
     "raised_at": "2026-12-10T18:00:00Z",
+    "acknowledged_at": null,
     "resolved_at": "2026-12-10T21:00:00Z",
     "decision": null
   },
   {
     "id": "evt-002",
     "object_id": "hospital-b2",
+    "simulation_run_id": "mock-run-history",
     "code": "battery.low_reserve",
     "severity": "warning",
+    "status": "resolved",
     "message": {
       "en": "Battery below 25% reserve",
       "uk": "АКБ нижче 25% резерву"
@@ -28,14 +33,17 @@
       "soc_pct": 24.0
     },
     "raised_at": "2026-12-10T18:45:00Z",
+    "acknowledged_at": null,
     "resolved_at": "2026-12-10T21:45:00Z",
     "decision": null
   },
   {
     "id": "evt-003",
     "object_id": "school-a1",
+    "simulation_run_id": "mock-run-history",
     "code": "grid.voltage_sag",
     "severity": "warning",
+    "status": "resolved",
     "message": {
       "en": "Voltage sag detected: 198V",
       "uk": "Просадка напруги: 198 В"
@@ -45,14 +53,17 @@
       "duration_ms": 450
     },
     "raised_at": "2026-12-10T14:22:00Z",
+    "acknowledged_at": null,
     "resolved_at": "2026-12-10T14:22:01Z",
     "decision": null
   },
   {
     "id": "evt-004",
     "object_id": "water-station-d4",
-    "code": "water.reserve_critical",
+    "simulation_run_id": "mock-run-history",
+    "code": "water.low_reserve",
     "severity": "critical",
+    "status": "resolved",
     "message": {
       "en": "Reservoir below critical reserve",
       "uk": "Резервуар нижче критичного резерву"
@@ -62,14 +73,17 @@
       "reserve_m3": 60.0
     },
     "raised_at": "2026-12-10T19:10:00Z",
+    "acknowledged_at": null,
     "resolved_at": "2026-12-10T21:10:00Z",
     "decision": null
   },
   {
     "id": "evt-005",
     "object_id": null,
+    "simulation_run_id": "mock-run-history",
     "code": "simulation.started",
     "severity": "info",
+    "status": "resolved",
     "message": {
       "en": "Simulation started: Extended Outage",
       "uk": "Симуляцію запущено: Тривале відключення"
@@ -78,7 +92,8 @@
       "scenario_id": "extended-outage"
     },
     "raised_at": "2026-12-10T17:55:00Z",
-    "resolved_at": null,
+    "acknowledged_at": null,
+    "resolved_at": "2026-12-10T17:55:00Z",
     "decision": null
   }
 ]

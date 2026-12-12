@@ -10,6 +10,7 @@ import type {
   AutonomyForecastResponse,
   DynamicPlanAction,
   EventJournalEntry,
+  EventStatus,
   HealthResponse,
   ObjectDetail,
   ObjectSummary,
@@ -38,13 +39,16 @@ export type ApiMode = "mock" | "http";
 export interface TimeseriesQuery {
   /** Telemetry channel key, e.g. "battery_soc_percent". */
   resource?: string;
-  /** Lower bound in the same unit as `TimeSeriesPoint.ts` (inclusive). */
+  /** Lower bound in SIMULATED MINUTES (`TimeSeriesPoint.simulation_minute`), inclusive. */
   since?: number;
   limit?: number;
 }
 
 export interface EventsQuery {
   object_id?: string;
+  /** Only this run (id from SimulationStatus); omit for all history. */
+  simulation_run_id?: string;
+  status?: EventStatus;
   severity?: Severity;
   limit?: number;
   offset?: number;
@@ -90,6 +94,8 @@ export interface ApiAdapter {
   getObjectAlerts(id: string): Promise<AlertItem[]>;
 
   listEvents(query?: EventsQuery): Promise<EventJournalEntry[]>;
+  /** Operator action active → acknowledged; never resolves (404 if unknown or resolved). */
+  acknowledgeEvent(id: string): Promise<EventJournalEntry>;
 
   listScenarios(): Promise<ScenarioInfo[]>;
   simulationStatus(): Promise<SimulationStatus>;

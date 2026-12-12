@@ -26,9 +26,8 @@ import { rememberObject, SELECTED_OBJECT_KEY } from "../../hooks/useSelectedObje
 import { useLocalized } from "../../i18n/localized";
 
 /**
- * speed_factor values. Contract: simulated minutes per real second; backend
- * B4 currently sleeps step_seconds / speed_factor, i.e. ×60 = 1 sim min/s
- * (reported to Developer 1). Shown as a neutral "×N" until that is settled.
+ * speed_factor = virtual-time acceleration (agreed with Developer 1):
+ * ×60 = one virtual minute per real second.
  */
 const SPEEDS = [1, 10, 60, 120, 300];
 const STEP_BATCHES = [1, 10, 30, 60];

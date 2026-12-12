@@ -6,7 +6,11 @@
 >
 > **Living Energy Field (Main Page hero), done:** seven independent colour waves, 18 s breathing, RGB halftone, pointer drift for mouse users. CSS only (`styles/field.css`, `EnergyField live`); Demo keeps the old calm ring. Pauses off-screen, still picture under `prefers-reduced-motion`. Checked in Chromium at 1920, 820 and 390 px: 60 fps at 1920, no console errors. Typecheck, lint, 165/165 tests and build pass (the build was broken by a `::picker(select)` selector, now fixed).
 >
-> Open: at 390 px the header burger overflows the page by about 22 px; `MOTION_DESIGN_REPORT.md` is not written; other pages are not yet reviewed in the new look.
+> Recording of one 18 s cycle: [`media/living-energy-field.webp`](media/living-energy-field.webp).
+>
+> Phone overflow fixed: no horizontal scroll at 360, 375, 390 and 430 px (EN/UK, all pages, operator and public mode).
+>
+> Open: `MOTION_DESIGN_REPORT.md` is not written; other pages are not yet reviewed in the new look.
 
 ## Stage plan
 

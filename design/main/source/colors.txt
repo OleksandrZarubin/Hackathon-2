@@ -1,0 +1,8 @@
+Black #000000
+White #FFFFFF
+Grey #9FA1AC
+Dark Grey #717171
+
+Green: #72FDD3 70%
+Purple #A098FD
+Orange #F59D8F 37%

@@ -1,0 +1,5 @@
+Main Green #72FDD3
+Light Green #D8FFF3
+
+Light Blue #AFC8FE
+Light Orange #F2C2A8

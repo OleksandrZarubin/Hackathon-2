@@ -175,6 +175,7 @@ simply ignored.
 | GET | `/simulation/compare` | Strategy Comparison A/B/C — **slow, do not poll** (see below) |
 | POST | `/simulation/plan/virtual-execute` | Apply a shed set to a copy of the twin, see the result, nothing changes live |
 | 🔒 POST | `/events/{event_id}/acknowledge` | Operator action: active -> acknowledged (see F2 above) |
+| GET | `/simulation/ml/status` | **New in Phase B6.** ML model status/version/threshold/current score/history/evaluation metrics/dataset info — see the dedicated section below |
 
 ### `GET /simulation/forecast?horizon_minutes=10080`
 
@@ -290,7 +291,11 @@ explicit "Compare Strategies" user action, never on a timer/poll.
 
 - `POST /simulation/start` does **not** start it — you still get the old manual-stepping behavior by default.
 - `POST /simulation/resume` starts/continues it; `POST /simulation/pause` stops it without discarding the twin; `POST /simulation/stop` and `POST /simulation/reset` also stop it (reset also discards the twin).
-- `POST /simulation/speed {"speed_factor": N}` changes the rate live: `N` simulated minutes advance per real second (so `speed_factor: 1` with a 60-second scenario step ≈ 1 real minute per simulated minute of advance... concretely, a 60s-step scenario at `speed_factor: 60` advances one step roughly every real second).
+- `POST /simulation/speed {"speed_factor": N}` changes the rate live. **Confirmed semantics (B5/B6 — this supersedes any earlier, confusingly-worded version of this paragraph):** `speed_factor` is a dimensionless multiplier of virtual time over real time. `×1` = real time (1 simulated minute takes 1 real minute). `×60` = one simulated minute per one real second. `×120` = two simulated minutes per one real second. In general, for a scenario whose `step_seconds` is `S`, the real time between auto-advance steps is:
+  ```
+  real_interval_seconds = (S / 60) * (60 / speed_factor) = S / speed_factor
+  ```
+  Every shipped scenario uses `step_seconds: 60` (one step = one simulated minute), so this reduces to the simple form `real_interval_seconds = 60 / speed_factor`. Concretely: `speed_factor: 60` → one step every real second; `speed_factor: 360` → one step every ≈0.167 real seconds (supported for fast demo playback — see `docs/BACKEND_STATUS.md`'s B5/B6 section for the measured step rate and the floor that bounds how high this can practically go). This was already the implemented behavior (`app/simulator.py::_auto_loop`'s `interval = step_seconds / speed_factor`, floored at `MIN_AUTO_INTERVAL_S`) — only this document's wording was unclear.
 - Manual `POST /simulation/step` still works at any time, auto-running or not — useful for "step through" demo control alongside a paused auto-loop.
 - Poll `GET /simulation/status` for `auto_running`/`sim_time` to drive a live-updating UI; it's cheap (no forecast computation).
 
@@ -322,5 +327,116 @@ the bundle.
 ## Still unimplemented / explicitly `null`-by-design
 
 - `connectivity` autonomy: always `applicable: false` — no connectivity physics model exists (would need a dedicated subsystem, candidate for a future phase).
-- Rule-Based Anomaly Detector and Isolation Forest (Phase B5/B6) — not started; `/events` only contains the deterministic physics/dependency events B2–B4 already raise.
 - SQLite persistence for the journal/timeseries — still in-memory; restarting the backend process clears history.
+
+## Phase B5/B6 — Rule-Based Anomaly Detector & Isolation Forest ML detector
+
+### Anomaly events — same `AlertItem`/`EventJournalEntry` you already use
+
+No new model, no new shape. Rule-based findings
+(`app/modules/anomaly_rules.py`) and the ML detector's findings both
+flow through the exact same Event Journal → `AlertItem` path every
+physics event already uses — `GET /events`, `GET /objects/{id}/alerts`,
+`ObjectDetail.alerts`. `AlertItem.type` is now also seen with the value
+`"anomaly"` (the first dot-segment of a `reason_code` like
+`anomaly.voltage_sag` or `anomaly.ml_detected`). Full code list and the
+warning/critical severity policy: `docs/ANOMALY_RULES.md`. These codes
+need EN/UK i18n entries added to your translation tables (same
+`reason_code` → text pattern as everything else): `anomaly.voltage_sag`,
+`anomaly.voltage_surge`, `anomaly.load_abnormal`,
+`anomaly.battery_soc_low`, `anomaly.battery_overheat`,
+`anomaly.water_level_low`, `anomaly.fuel_level_low`,
+`anomaly.indoor_temp_out_of_range`, `anomaly.sensor_out_of_range`,
+`anomaly.resource_critical_reserve`, `anomaly.ml_detected`.
+
+Example (`GET /api/v1/events`):
+```json
+{
+  "id": "e42...", "object_id": "school-a1", "simulation_run_id": "run-9...",
+  "code": "anomaly.voltage_sag", "severity": "warning", "status": "active",
+  "message": {"en": "Sensor reading below its normal voltage range (possible voltage sag).",
+              "uk": "Показання датчика нижче норми напруги (можливий провал напруги)."},
+  "params": {"sensor_id": "sens-grid-voltage", "quantity": "electricity.voltage", "value": 180.4,
+             "normal_min": 207, "normal_max": 253},
+  "raised_at": "2026-12-12T10:10:00Z", "acknowledged_at": null, "resolved_at": null
+}
+```
+ML-detected example — note `severity` is always `info`, never higher (S-3):
+```json
+{
+  "code": "anomaly.ml_detected", "severity": "info", "status": "active",
+  "params": {"score": 0.6123, "threshold": 0.5479}
+}
+```
+
+### `ml_anomaly_score` — a new telemetry channel, not a new endpoint
+
+Once a trained model is loaded server-side, every live step's telemetry
+sample gains an `ml_anomaly_score` value — it shows up automatically as
+one more channel from the **existing** `GET /objects/{id}/timeseries`
+endpoint (`resource_id: "ml_anomaly_score"`, `unit: "score"`), exactly
+like `voltage_v` or `battery_soc_percent` already do. **Higher = more
+anomalous** — this is NOT a probability of failure, it's an unsupervised
+outlier score (see `docs/ML_MODEL.md`). If no model is trained yet, this
+channel simply never appears — don't assume it's always present.
+
+`generator_power_kw` is also a new telemetry channel (was computed
+internally but not exposed before this phase) — purely additive.
+
+### `GET /simulation/ml/status` — the one new endpoint this phase adds
+
+Read-only, no `X-Demo-Token`, never 404s.
+
+```json
+{
+  "status": "ready",
+  "load_error": null,
+  "version": "b6-v1",
+  "trained_at": "2026-12-12T08:22:36.934242+00:00",
+  "feature_names": ["voltage_norm", "current_norm", "load_norm", "generation_norm",
+    "battery_power_norm", "battery_soc_percent", "battery_temperature_c",
+    "battery_temp_rate_c_per_min", "voltage_rate_norm_per_min", "load_rate_norm_per_min",
+    "indoor_temperature_c", "water_flow_norm_per_min"],
+  "threshold": 0.5479,
+  "training_dataset": {
+    "object_config": "school-a1", "generator_rng_seed": 20261213,
+    "num_normal_runs": 120, "steps_per_run": 250,
+    "n_train": 21000, "n_val": 4500, "n_test": 4500,
+    "n_scenario_anomalous": 2372, "n_synthetic_combination_anomalous": 8,
+    "split_method": "by independent run (train/val/test runs never share rows)",
+    "generation_seconds": 11.73,
+    "note": "All data is synthetic ... (see docs/ML_EVALUATION.md)."
+  },
+  "evaluation": {
+    "isolation_forest": { "precision": 0.668, "recall": 0.437, "f1": 0.528,
+      "false_positive_rate": 0.115, "confusion_matrix": {"tp": 1040, "fp": 516, "tn": 3984, "fn": 1340},
+      "n_normal": 4500, "n_anomalous": 2380, "inference_seconds_per_sample": 0.0000245 },
+    "isolation_forest_scenario_fault_only": { "...": "..." },
+    "isolation_forest_synthetic_combination_only": { "recall": 1.0, "...": "..." },
+    "rule_based_comparison": { "precision": 1.0, "recall": 0.986, "f1": 0.993, "...": "..." },
+    "target_val_fpr": 0.02,
+    "train_seconds": 0.614
+  },
+  "active_object_id": "school-a1",
+  "active_object_compatible": true,
+  "current_score": 0.21,
+  "current_is_anomaly": false,
+  "score_history": [{"ts_minute": 12.0, "score": 0.21, "is_anomaly": false}]
+}
+```
+
+If no model has been trained yet (run
+`backend/scripts/train_anomaly_detector.py` once): `status` is
+`"not_trained"`, `load_error` explains why, `version`/`threshold`/
+`training_dataset`/`evaluation` are all `null`, and `score_history` is
+`[]` — this is a normal, expected state, not an error condition. The
+rule-based detector keeps producing real events regardless.
+
+### Confirmed `speed_factor` semantics (no code change — docs were unclear)
+
+See the "Auto-advance loop" section above, now rewritten: `x1` = real
+time, `x60` = 1 simulated minute/real second, `x120` = 2 simulated
+minutes/real second, general formula `real_interval_seconds =
+step_seconds / speed_factor`. `x360` (fast demo) works and does not
+drop steps — it only ever runs slower than the nominal rate if the
+machine is under load, never faster and never by skipping a step.

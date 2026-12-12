@@ -24,6 +24,7 @@ Order of operations each step, and why:
 from __future__ import annotations
 
 import copy
+import logging
 import random
 import time
 import uuid
@@ -33,6 +34,7 @@ from typing import Literal
 from ..models.common import Priority
 from ..models.object_config import DependencyKind, Equipment, ObjectConfig
 from ..models.scenario import Scenario, ScenarioEvent
+from . import anomaly_rules
 from . import battery as battery_mod
 from . import generator as generator_mod
 from . import thermal as thermal_mod
@@ -40,6 +42,7 @@ from . import water as water_mod
 from .climate import synthetic_outdoor_temp_c
 from .dependencies import evaluate_requires
 from .electricity import electricity_step
+from .ml import ml_detector
 from .roles import ObjectRoles, resolve_roles
 from .solar import solar_output_kw
 from .state import (
@@ -51,6 +54,8 @@ from .state import (
     WaterState,
 )
 from .units import dt_hours
+
+logger = logging.getLogger(__name__)
 
 _PRIORITY_ORDER = {
     Priority.critical: 0,
@@ -199,6 +204,22 @@ class DigitalTwin:
         # (sim_time_minutes, horizon_minutes, TraceResult) — invalidated by
         # any sim_time change, i.e. automatically on the next step().
         self._forecast_cache: tuple[float, float, object] | None = None
+        # False only for the one live, production twin a request/the
+        # auto-loop actually steps. Anomaly detection (rules + ML, Phase
+        # B5/B6) is skipped entirely when this is True — set by fork()
+        # for forecast.py/optimizer.py/strategies.py's what-if evaluation
+        # (forecast.py already discards every StepEvent a fork produces
+        # without journaling it, so computing anomaly checks there is
+        # pure wasted work — a 32-candidate brute-force search already
+        # runs thousands of forked steps, see docs/EXPERIMENT_RESULTS.md's
+        # measured compute times, which this must not silently regress —
+        # and scoring through the global `ml_detector` would also pollute
+        # its process-wide score history with phantom, never-journaled
+        # steps instead of the live run), and set directly by
+        # `app/modules/ml/dataset.py` on the standalone twins it builds
+        # to generate training/evaluation data (same reasoning: those
+        # steps are never part of a live run either).
+        self._skip_anomaly_detection = False
 
     def get_cached_forecast(self, horizon_minutes: float) -> object | None:
         if self._forecast_cache is None:
@@ -227,10 +248,17 @@ class DigitalTwin:
         clone._active_conditions = set(self._active_conditions)
         seed = rng_seed if rng_seed is not None else int(self.state.sim_time_minutes * 1000)
         clone._rng = random.Random(seed)
+        clone._skip_anomaly_detection = True
         return clone
 
     def _emit_edge(
-        self, events: list[StepEvent], key: str, is_true: bool, code: str, severity: str
+        self,
+        events: list[StepEvent],
+        key: str,
+        is_true: bool,
+        code: str,
+        severity: str,
+        params: dict[str, float | str | bool | None] | None = None,
     ) -> None:
         """Append a "raised"/"resolved" pair of StepEvents on the
         false->true / true->false transition of `key`.
@@ -244,10 +272,14 @@ class DigitalTwin:
         """
         was_active = key in self._active_conditions
         if is_true and not was_active:
-            events.append(StepEvent(code=code, severity=severity, params={}, condition_key=key, lifecycle="raised"))
+            events.append(
+                StepEvent(code=code, severity=severity, params=params or {}, condition_key=key, lifecycle="raised")
+            )
             self._active_conditions.add(key)
         elif not is_true and was_active:
-            events.append(StepEvent(code=code, severity=severity, params={}, condition_key=key, lifecycle="resolved"))
+            events.append(
+                StepEvent(code=code, severity=severity, params=params or {}, condition_key=key, lifecycle="resolved")
+            )
             self._active_conditions.discard(key)
 
     def step(self, step_seconds: float) -> list[StepEvent]:
@@ -538,6 +570,7 @@ class DigitalTwin:
             "served_power_kw": bus.served_load_kw,
             "grid_power_kw": bus.grid_power_kw,
             "solar_power_kw": bus.solar_power_kw,
+            "generator_power_kw": bus.generator_power_kw,
             "battery_power_kw": bus.battery_power_kw,
         }
         if s.battery is not None:
@@ -551,5 +584,48 @@ class DigitalTwin:
             sample["indoor_temperature_c"] = s.thermal.indoor_temp_c
             sample["outdoor_temperature_c"] = s.thermal.outdoor_temp_c
         s.telemetry.append(sample)
+
+        # --- anomaly detection (Phase B5/B6) — LIVE STEPS ONLY -----------
+        # Skipped for a fork or a dataset-generation twin — see
+        # `_skip_anomaly_detection`'s docstring in __init__ for why.
+        if not self._skip_anomaly_detection:
+            # Rule-based (B5): runs exactly once per step, for every step
+            # (manual or auto-advanced — both paths call this same
+            # step()). See app/modules/anomaly_rules.py for the full
+            # category/severity policy and why some of the brief's 12
+            # named categories are intentionally NOT duplicated here
+            # (they already have a dedicated physics-module event
+            # elsewhere in this method).
+            for check in anomaly_rules.evaluate_sensor_rules(self.cfg, roles, sample):
+                self._emit_edge(events, check.condition_key, check.violating, check.code, check.severity, check.params)
+            for check in anomaly_rules.evaluate_reserve_critical(self.cfg, roles, resource_levels):
+                self._emit_edge(events, check.condition_key, check.violating, check.code, check.severity, check.params)
+
+            # ML (B6, advisory only — S-3): scored exactly once per step,
+            # same as the rules above. Never raises into the caller: a
+            # missing/incompatible/broken model must degrade to "no ML
+            # this step", not interrupt the simulation — the rule-based
+            # detector above has already run regardless (S-3: "при
+            # отсутствии модели — детерминированные правила продовжують
+            # працювати").
+            prev_telemetry_sample = s.telemetry[-2] if len(s.telemetry) >= 2 else None
+            try:
+                ml_result = ml_detector.score(
+                    self.cfg, roles, sample, prev_telemetry_sample, simulation_run_id=s.run_id
+                )
+            except Exception:
+                # ML must never break a simulation step (S-3).
+                logger.exception("ML anomaly scoring failed for a step; continuing without it")
+                ml_result = None
+            if ml_result is not None:
+                sample["ml_anomaly_score"] = ml_result.score
+                self._emit_edge(
+                    events,
+                    "ml:anomaly",
+                    ml_result.is_anomaly,
+                    "anomaly.ml_detected",
+                    "info",
+                    {"score": round(ml_result.score, 4), "threshold": round(ml_result.threshold, 4)},
+                )
 
         return events

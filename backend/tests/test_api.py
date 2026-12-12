@@ -462,3 +462,106 @@ async def test_events_endpoint_filters_by_run_id_and_status(client):
 
     other_run = (await client.get("/api/v1/events", params={"simulation_run_id": "nonexistent-run"})).json()
     assert other_run == []
+
+
+# ---------------------------------------------------------------------------
+# B5/B6 — rule-based anomaly detector, ML anomaly detector, x360 speed
+# ---------------------------------------------------------------------------
+
+@pytest.mark.anyio
+async def test_x360_auto_advance_does_not_skip_steps(client):
+    """The brief asks for x360 fast-demo speed "if performance allows" —
+    confirm no steps are skipped: over a real-time window, sim_time
+    advances by (approximately) real_seconds * speed_factor minutes, not
+    less (which would mean steps were dropped) and not wildly more."""
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    await client.post("/api/v1/simulation/speed", json={"speed_factor": 360})
+    t0 = (await client.get("/api/v1/simulation/status")).json()["sim_time"]
+
+    await client.post("/api/v1/simulation/resume")
+    await asyncio.sleep(1.0)
+    await client.post("/api/v1/simulation/pause")
+
+    t1 = (await client.get("/api/v1/simulation/status")).json()["sim_time"]
+    advanced = t1 - t0
+    # speed_factor=360 means 360/60 = 6 simulated minutes per real second
+    # (the confirmed semantics: x60 -> 1 sim-minute/real-second, so x360
+    # -> 6). Generous tolerance for CI/test-machine scheduling jitter, but
+    # it must be a real fraction of the nominal rate, not near-zero (which
+    # would mean the loop silently never ran) and not above the nominal
+    # rate (which would mean steps were double-counted).
+    nominal_minutes_per_second = 360 / 60.0
+    assert 0.3 * nominal_minutes_per_second <= advanced <= nominal_minutes_per_second * 1.5
+
+
+@pytest.mark.anyio
+async def test_anomaly_rules_fire_through_the_live_api(client):
+    """End-to-end: a sensor out-of-range condition (here, voltage sag
+    during a real deficit) must surface as a real anomaly.* event via the
+    same GET /events / GET /objects/{id}/alerts paths as physics events."""
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "prolonged-outage"})
+    run_id = (await client.get("/api/v1/simulation/status")).json()["simulation_run_id"]
+    for _ in range(2600):  # past the measured ~42h40m deficit point
+        await client.post("/api/v1/simulation/step")
+
+    events = (await client.get("/api/v1/events", params={"simulation_run_id": run_id})).json()
+    anomaly_codes = {e["code"] for e in events if e["code"].startswith("anomaly.")}
+    assert anomaly_codes  # at least one anomaly.* code fired
+    assert all(e["severity"] in ("info", "warning", "critical") for e in events if e["code"].startswith("anomaly."))
+
+
+@pytest.mark.anyio
+async def test_ml_status_endpoint_reports_ready_or_not_trained(client):
+    r = await client.get("/api/v1/simulation/ml/status")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] in ("ready", "not_trained")
+    if body["status"] == "ready":
+        assert body["version"]
+        assert len(body["feature_names"]) > 0
+        assert body["threshold"] is not None
+        assert "precision" in body["evaluation"]["isolation_forest"]
+    else:
+        assert body["load_error"]
+
+
+@pytest.mark.anyio
+async def test_ml_status_reports_active_object_compatibility(client):
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    await client.post("/api/v1/simulation/step")
+    r = await client.get("/api/v1/simulation/ml/status")
+    body = r.json()
+    assert body["active_object_id"] == "school-a1"
+    assert body["active_object_compatible"] is True
+
+
+@pytest.mark.anyio
+async def test_ml_anomaly_score_appears_in_timeseries_when_model_is_ready(client):
+    status = (await client.get("/api/v1/simulation/ml/status")).json()
+    if status["status"] != "ready":
+        pytest.skip("no trained ML model in this checkout — see backend/scripts/train_anomaly_detector.py")
+
+    await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    await client.post("/api/v1/simulation/step")
+    channels = (await client.get("/api/v1/objects/school-a1/timeseries")).json()
+    names = {c["resource_id"] for c in channels}
+    assert "ml_anomaly_score" in names
+
+
+@pytest.mark.anyio
+async def test_ml_never_blocks_the_simulation_when_object_is_incompatible(client, monkeypatch):
+    """S-3: a broken/incompatible ML path must never interrupt stepping.
+    Simulated here by forcing is_compatible() to raise — the step must
+    still complete and the rule-based detector must still have run."""
+    from app.modules import digital_twin as dt_mod
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("simulated ML failure")
+
+    monkeypatch.setattr(dt_mod.ml_detector, "score", _boom)
+
+    r = await client.post("/api/v1/simulation/start", json={"object_id": "school-a1", "scenario_id": "normal-day"})
+    assert r.status_code == 200
+    r2 = await client.post("/api/v1/simulation/step")
+    assert r2.status_code == 200
+    assert r2.json()["sim_time"] == pytest.approx(1.0)

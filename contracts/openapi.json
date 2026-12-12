@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SEAC API",
-    "version": "0.3.1",
-    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1. Phase B3/B4 + frontend feedback follow-up: event lifecycle (active/acknowledged/resolved), real alerts, simulation_run_id, corrected telemetry timestamps."
+    "version": "0.4.0",
+    "description": "SEAC — Smart Energy & Autonomy Coordinator. REST API v1. Phase B5/B6: Rule-Based Anomaly Detector (surfaces through the existing AlertItem/EventJournalEntry — no new model) + Isolation Forest ML anomaly detector (new GET /simulation/ml/status; ml_anomaly_score added to the telemetry timeseries). Also: speed_factor semantics confirmed/clarified (implementation was already correct), generator_power_kw added to telemetry. Carries forward Phase B3/B4 + frontend feedback follow-up: event lifecycle (active/acknowledged/resolved), real alerts, simulation_run_id, corrected telemetry timestamps."
   },
   "servers": [{ "url": "http://localhost:8000", "description": "Local dev" }],
   "security": [],
@@ -67,7 +67,7 @@
       "get": {
         "operationId": "get_timeseries",
         "summary": "Historical time series for one object",
-        "description": "`resource` here is a telemetry channel key (voltage_v, current_a, battery_soc_percent, ...), NOT an object_config resource id — one telemetry sample mixes several physical quantities per step. See docs/FRONTEND_API_HANDOFF.md for the full channel list.",
+        "description": "`resource` here is a telemetry channel key (voltage_v, current_a, battery_soc_percent, generator_power_kw, ml_anomaly_score (Phase B6, only present once a trained ML model is loaded), ...), NOT an object_config resource id — one telemetry sample mixes several physical quantities per step. See docs/FRONTEND_API_HANDOFF.md for the full channel list.",
         "tags": ["objects"],
         "parameters": [
           { "name": "object_id", "in": "path", "required": true, "schema": { "type": "string" } },
@@ -196,7 +196,7 @@
                 "properties": {
                   "object_id": { "type": "string" },
                   "scenario_id": { "type": "string" },
-                  "speed_factor": { "type": "number", "default": 1.0, "description": "Simulated minutes advanced per real second, used by the auto-advance loop once resumed." }
+                  "speed_factor": { "type": "number", "default": 1.0, "description": "Dimensionless multiplier of virtual time over real time, used by the auto-advance loop once resumed. x1 = real time; x60 = 1 simulated minute per real second; x120 = 2 simulated minutes per real second; general formula real_interval_seconds = step_seconds / speed_factor (= 60 / speed_factor for every shipped scenario). x360 (fast demo) is supported — see docs/FRONTEND_API_HANDOFF.md." }
                 }
               }
             }
@@ -351,6 +351,20 @@
         }
       }
     },
+    "/api/v1/simulation/ml/status": {
+      "get": {
+        "operationId": "ml_status",
+        "summary": "Isolation Forest ML anomaly detector — status, version, threshold, current score, history, evaluation metrics, training dataset info (Phase B6)",
+        "description": "Read-only, never requires X-Demo-Token, never 404s. status='not_trained' is a valid, honestly-reported state (no model artifact found on disk) — the system keeps running on the rule-based detector alone (S-3). See docs/ML_MODEL.md and docs/ML_EVALUATION.md.",
+        "tags": ["simulation"],
+        "parameters": [
+          { "name": "history_limit", "in": "query", "schema": { "type": "integer", "default": 200 }, "description": "Max number of recent score_history points to return." }
+        ],
+        "responses": {
+          "200": { "description": "ML model status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MLModelStatusResponse" } } } }
+        }
+      }
+    },
     "/api/v1/simulation/plan/save": {
       "post": {
         "operationId": "save_plan",
@@ -429,7 +443,7 @@
         "properties": {
           "id": { "type": "string" },
           "object_id": { "type": "string" },
-          "type": { "type": "string", "description": "Coarse category — the first dot-segment of reason_code, e.g. 'battery', 'water', 'fuel', 'power', 'dep'." },
+          "type": { "type": "string", "description": "Coarse category — the first dot-segment of reason_code, e.g. 'battery', 'water', 'fuel', 'power', 'dep', or 'anomaly' (Phase B5/B6 — rule-based sensor-range/reserve checks and the Isolation Forest ML detector; see docs/ANOMALY_RULES.md and docs/ML_MODEL.md)." },
           "reason_code": { "type": "string", "description": "Was called 'code' before this change." },
           "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
           "status": { "type": "string", "enum": ["active", "acknowledged", "resolved"], "description": "Replaces the old boolean 'acknowledged' field." },
@@ -522,7 +536,7 @@
           "auto_running": { "type": "boolean", "description": "New in Phase B4 — whether the background auto-advance loop is currently stepping." },
           "sim_time": { "type": "number" },
           "real_time": { "type": "number" },
-          "speed_factor": { "type": "number", "description": "Simulated minutes advanced per real second while auto_running (Phase B4 — now actually enforced, was informational in B2)." }
+          "speed_factor": { "type": "number", "description": "Dimensionless multiplier of virtual time over real time while auto_running (Phase B4 — now actually enforced, was informational in B2). x1=real time, x60=1 sim-minute/real-second, x120=2 sim-minutes/real-second; real_interval_seconds = step_seconds / speed_factor. Confirmed and clarified in B5/B6 — see docs/FRONTEND_API_HANDOFF.md." }
         }
       },
       "ScenarioSummary": {
@@ -678,6 +692,83 @@
           "scenario_id": { "type": "string" },
           "created_at": { "type": "string", "format": "date-time" },
           "actions": { "type": "array", "items": { "$ref": "#/components/schemas/DynamicPlanAction" } }
+        }
+      },
+      "MLEvaluationMetrics": {
+        "type": "object",
+        "description": "Honest, actually-computed metrics on synthetic data — see docs/ML_EVALUATION.md. Never a hardware-accuracy claim.",
+        "required": ["precision", "recall", "f1", "false_positive_rate", "confusion_matrix", "n_normal", "n_anomalous", "inference_seconds_per_sample"],
+        "properties": {
+          "precision": { "type": "number" },
+          "recall": { "type": "number" },
+          "f1": { "type": "number" },
+          "false_positive_rate": { "type": "number" },
+          "confusion_matrix": { "type": "object", "description": "Keys: tp, fp, tn, fn.", "properties": { "tp": { "type": "integer" }, "fp": { "type": "integer" }, "tn": { "type": "integer" }, "fn": { "type": "integer" } } },
+          "n_normal": { "type": "integer" },
+          "n_anomalous": { "type": "integer" },
+          "inference_seconds_per_sample": { "type": "number" },
+          "note": { "type": ["string", "null"], "description": "Caveat specific to this metric group, if any." }
+        }
+      },
+      "MLTrainingDatasetInfo": {
+        "type": "object",
+        "required": [
+          "object_config", "generator_rng_seed", "num_normal_runs", "steps_per_run", "n_train", "n_val", "n_test",
+          "n_scenario_anomalous", "n_synthetic_combination_anomalous", "split_method", "generation_seconds", "note"
+        ],
+        "properties": {
+          "object_config": { "type": "string" },
+          "generator_rng_seed": { "type": "integer" },
+          "num_normal_runs": { "type": "integer" },
+          "steps_per_run": { "type": "integer" },
+          "n_train": { "type": "integer" },
+          "n_val": { "type": "integer" },
+          "n_test": { "type": "integer" },
+          "n_scenario_anomalous": { "type": "integer" },
+          "n_synthetic_combination_anomalous": { "type": "integer" },
+          "split_method": { "type": "string" },
+          "generation_seconds": { "type": "number" },
+          "note": { "type": "string", "description": "Explicit synthetic-data disclosure." }
+        }
+      },
+      "MLEvaluationSummary": {
+        "type": "object",
+        "required": ["isolation_forest", "isolation_forest_scenario_fault_only", "isolation_forest_synthetic_combination_only", "rule_based_comparison", "target_val_fpr", "train_seconds"],
+        "properties": {
+          "isolation_forest": { "$ref": "#/components/schemas/MLEvaluationMetrics", "description": "Against the full anomalous evaluation set (scenario-fault + synthetic combination rows)." },
+          "isolation_forest_scenario_fault_only": { "$ref": "#/components/schemas/MLEvaluationMetrics" },
+          "isolation_forest_synthetic_combination_only": { "$ref": "#/components/schemas/MLEvaluationMetrics", "description": "The brief's explicit 'individually normal, jointly abnormal' test cases." },
+          "rule_based_comparison": { "$ref": "#/components/schemas/MLEvaluationMetrics", "description": "The deterministic detector, scored on the same real-telemetry rows, for a head-to-head comparison." },
+          "target_val_fpr": { "type": "number", "description": "The false-positive rate the threshold was calibrated to achieve on the validation split." },
+          "train_seconds": { "type": "number" }
+        }
+      },
+      "MLScoreHistoryPoint": {
+        "type": "object",
+        "required": ["score", "is_anomaly"],
+        "properties": {
+          "ts_minute": { "type": ["number", "null"] },
+          "score": { "type": "number", "description": "Higher = more anomalous. NOT a probability of failure." },
+          "is_anomaly": { "type": "boolean" }
+        }
+      },
+      "MLModelStatusResponse": {
+        "type": "object",
+        "required": ["status", "feature_names", "score_history"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ready", "not_trained"], "description": "'not_trained': no model artifact found on disk — the rule-based detector keeps running regardless (S-3)." },
+          "load_error": { "type": ["string", "null"] },
+          "version": { "type": ["string", "null"] },
+          "trained_at": { "type": ["string", "null"], "format": "date-time" },
+          "feature_names": { "type": "array", "items": { "type": "string" } },
+          "threshold": { "type": ["number", "null"] },
+          "training_dataset": { "oneOf": [{ "$ref": "#/components/schemas/MLTrainingDatasetInfo" }, { "type": "null" }] },
+          "evaluation": { "oneOf": [{ "$ref": "#/components/schemas/MLEvaluationSummary" }, { "type": "null" }] },
+          "active_object_id": { "type": ["string", "null"], "description": "The object the currently active simulation (if any) is running." },
+          "active_object_compatible": { "type": ["boolean", "null"], "description": "Whether the active object's resolved subsystems match this model's assumed feature set — null if no simulation is active." },
+          "current_score": { "type": ["number", "null"] },
+          "current_is_anomaly": { "type": ["boolean", "null"] },
+          "score_history": { "type": "array", "items": { "$ref": "#/components/schemas/MLScoreHistoryPoint" } }
         }
       }
     }

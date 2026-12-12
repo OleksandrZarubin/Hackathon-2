@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="SEAC — Smart Energy & Autonomy Coordinator",
-    version="0.1.0",
+    version="0.4.0",
     description="Local energy management and community reserve balancing platform.",
     lifespan=lifespan,
 )

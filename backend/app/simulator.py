@@ -47,6 +47,27 @@ MIN_AUTO_INTERVAL_S = 0.02  # floor on real seconds between auto-loop steps
 IDLE_POLL_INTERVAL_S = 0.2  # how often the idle loop checks whether to wake up
 
 
+def auto_interval_seconds(step_seconds: float, speed_factor: float) -> float:
+    """Real seconds between auto-advance steps for a given scenario step size
+    and speed_factor (B5/B6 — confirmed semantics, see docs/FRONTEND_API_HANDOFF.md):
+
+    speed_factor is a dimensionless multiplier of virtual time over real
+    time. x1 = real time; x60 = one simulated minute per one real second;
+    x120 = two simulated minutes per one real second. In general:
+
+        real_interval_seconds = (step_seconds / 60) * (60 / speed_factor)
+                               = step_seconds / speed_factor
+
+    Every shipped scenario uses step_seconds=60, so this reduces to
+    60 / speed_factor. Floored at MIN_AUTO_INTERVAL_S so an arbitrarily
+    high speed_factor can never busy-loop the event loop into starving
+    other requests — above that floor, the loop simply advances slower
+    than the nominal rate asked for; it never *skips* a step to catch up
+    (each tick is always exactly one twin.step() call, see _auto_loop).
+    """
+    return max(MIN_AUTO_INTERVAL_S, step_seconds / max(speed_factor, 1e-6))
+
+
 class ObjectNotFoundError(KeyError):
     """Raised when start() is given an object_id the registry doesn't have."""
 
@@ -199,7 +220,7 @@ class SimulationEngine:
                 except Exception:  # never let the background loop die silently
                     logger.exception("auto-advance loop step failed")
                 step_seconds = self._twin.scenario.step_seconds if self._twin else 60
-                interval = max(MIN_AUTO_INTERVAL_S, step_seconds / max(self._speed_factor, 1e-6))
+                interval = auto_interval_seconds(step_seconds, self._speed_factor)
             else:
                 interval = IDLE_POLL_INTERVAL_S
             await asyncio.sleep(interval)

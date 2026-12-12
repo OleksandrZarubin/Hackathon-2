@@ -98,14 +98,53 @@ Four fixes requested after the frontend's first integration pass against the abo
 
 Tests: 106 → 132 (`tests/test_journal.py` — new, the lifecycle state machine in isolation; `tests/test_digital_twin.py`/`test_api.py` additions — timestamp correctness, no-duplicate-active-conditions, alert/summary consistency, reset-keeps-history, run-id filtering, acknowledge's 404/idempotency rules).
 
+## B5/B6 — Rule-Based Anomaly Detector & Isolation Forest ML — DONE
+
+### B5 — Rule-Based Anomaly Detector
+
+| Item | Status |
+|---|---|
+| `app/modules/anomaly_rules.py` — sensor `normal_min`/`normal_max` checks (severity `warning`) + a generic `resource.reserve_level` critical check for resources not already covered by a dedicated physics event | ✅ |
+| Integrated into `DigitalTwin.step()`, exactly once per live step (manual and auto-advanced both call the same `step()`) | ✅ |
+| Edge-triggered via the existing `_emit_edge` (shared with the physics events) — one journal entry per occurrence, never one per step | ✅ |
+| 12 named categories from the brief mapped explicitly — some get a new code, some are deliberately left to an already-existing physics event instead of duplicating it | ✅ — full table in `docs/ANOMALY_RULES.md` |
+
+**No new API model was needed for B5** — anomaly findings surface through the *existing* `AlertItem`/`EventJournalEntry` (`reason_code` in the `anomaly.*` namespace), the same path every physics event already uses.
+
+### B6 — Isolation Forest ML Anomaly Detector
+
+| Item | Status |
+|---|---|
+| `app/modules/ml/` package: `features.py` (12-feature extraction, config-normalized, object-compatibility check), `dataset.py` (reproducible synthetic normal/anomalous data generation), `train.py` (fit + honest evaluation), `model.py` (`MLAnomalyDetector` — lazy-loads a trained artifact, scores, never imports `registry`/`sim_engine` — S-3/ADR-003) | ✅ |
+| `backend/scripts/train_anomaly_detector.py` — standalone, reproducible training/evaluation step; writes `data/ml/model/isolation_forest.joblib` + `model_metadata.json` (both committed — small, a few MB) | ✅ |
+| Integrated into `DigitalTwin.step()`, scored exactly once per **live** step; `ml_anomaly_score` written into the telemetry sample (flows through the existing `GET /objects/{id}/timeseries` channel mechanism — no new endpoint needed for history); an edge-triggered `anomaly.ml_detected` event (`severity=info`, never higher) raised/resolved on threshold crossing | ✅ |
+| Skipped entirely for forecast/optimizer/strategy *forks* and for dataset-generation twins (`DigitalTwin._skip_anomaly_detection`) — those steps are hypothetical/synthetic, their events are discarded unjournaled anyway, and scoring them would both waste compute (the 32-candidate brute-force search already runs thousands of forked steps — see `docs/EXPERIMENT_RESULTS.md`) and pollute the score history with phantom entries | ✅ |
+| New endpoint `GET /simulation/ml/status` — model status/version/threshold/current score/score history/evaluation metrics/training-dataset info, all read-only, never 404s (`not_trained` is a valid, honestly-reported status) | ✅ |
+| At absence of a trained model, the system runs on the rule-based detector alone — verified by a test that forces the load path empty | ✅ |
+
+**Measured results** (full detail in `docs/ML_EVALUATION.md` — synthetic data, explicitly disclosed, not real industrial telemetry):
+- Dataset: 120 normal runs × 250 steps = 30,000 observations, generated in 11.7s; split by independent run (train 21,000 / val 4,500 / test 4,500); 2,372 scenario-fault anomalous rows + 8 hand-written combination-anomaly vectors.
+- Training: 0.61s (`IsolationForest(n_estimators=200)` behind a `StandardScaler`). Inference: ≈0.02–0.03 ms/sample.
+- Isolation Forest vs. the rule-based detector on the *same* scenario-fault rows: rule-based wins decisively (F1 0.993 vs. 0.528) — real univariate sensor excursions are exactly what rule-based is built for.
+- Isolation Forest on the 8 synthetic "individually normal, jointly abnormal" combination vectors: **100% recall** — the rule-based detector cannot even be scored against these (they aren't raw telemetry). This is the measured justification for running both detectors, not merely "because the brief asked for two."
+- Honest limitation reported, not hidden: the validation-calibrated threshold (target 2% FPR) realizes an 11.5% FPR on the held-out test split — real run-to-run variance in the (deliberately wide) synthetic "normal" envelope, not a hidden/re-tuned number.
+
+### Also landed this session
+
+- **speed_factor semantics confirmed, docs fixed, formula made testable.** The implementation (`app/simulator.py::auto_interval_seconds`, extracted as a pure, directly-tested function) was *already* correct (`real_interval_seconds = step_seconds / speed_factor`, i.e. `60 / speed_factor` for every shipped scenario) — only `docs/FRONTEND_API_HANDOFF.md`'s wording was confusing. ×360 fast-demo speed works (`tests/test_api.py::test_x360_auto_advance_does_not_skip_steps`, `tests/test_simulator.py`) — the auto-loop never *skips* a step to catch up; at an extreme `speed_factor` it only ever runs *slower* than nominal, floored at `MIN_AUTO_INTERVAL_S`.
+- `TimeSeriesChannel`/telemetry gained `generator_power_kw` (was computed but not exposed) and `ml_anomaly_score` (B6) — both additive, non-breaking.
+- **`docs/FRONTEND_STATUS.md`'s "For Developer 1" section referenced in the B5/B6 brief does not exist in the current file** (checked — the file only has the Phase 0 content from the initial scaffold). Nothing was actioned or invented for it; flagging this explicitly rather than guessing at absent feedback, per the brief's own instruction not to invent missing content.
+
+Tests: 132 → 174 (`tests/test_anomaly_rules.py` — new, 13 tests; `tests/test_ml.py` — new, 16 tests; `tests/test_simulator.py` — new, 7 tests for the speed_factor formula; plus 6 new tests in `tests/test_api.py` for live anomaly events, the ML status endpoint, x360 timing, and the ML-never-blocks-a-step guarantee).
+
 ## In Progress
 
-_Nothing — B3/B4 and its follow-up fixes are complete. See `docs/BACKEND_NEXT.md` for the B5/B6 prompt (Rule-Based Anomaly Detector & Isolation Forest)._
+_Nothing — B5/B6 is complete. See `docs/BACKEND_NEXT.md` for what's left._
 
-## Planned (B5+)
+## Planned (next)
 
-- [ ] Rule-Based Anomaly Detector (B5) — sensor `normal_min`/`normal_max` based, on top of the dependency/reserve events already raised
-- [ ] Isolation Forest (B6) — the telemetry (with seeded sensor noise, Phase B2) is meant to feed this; ML output stays advisory-only (S-3) — see `docs/BACKEND_NEXT.md`
 - [ ] SQLite persistence for journal + timeseries (currently in-memory for both — a backend restart clears history)
 - [ ] Multi-stage/time-varying shedding schedules (B4's plan is a single "shed now, for the whole horizon" decision — documented simplification in `app/modules/optimizer.py`)
-- [ ] A connectivity physics subsystem, if a future object config actually uses `kind: connectivity` / `type: network_link` (currently always `applicable: false` in forecasts)
+- [ ] A connectivity physics subsystem, if a future object config actually uses `kind: connectivity` / `type: network_link` (currently always `applicable: false` in forecasts; B5's `evaluate_reserve_critical` would automatically cover a `reserve_level` on such a resource the moment one exists)
+- [ ] A second object fixture (or a documented second model) if a structurally different community object is ever added — today's Isolation Forest only covers objects shaped like `demo_school_a1` (`app/modules/ml/features.py::is_compatible`)
+- [ ] Retraining/threshold-recalibration workflow if the validation→test FPR transfer gap (see `docs/ML_EVALUATION.md`) needs tightening before a real demo audience sees it live

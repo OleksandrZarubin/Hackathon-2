@@ -145,6 +145,7 @@ _CHANNEL_UNITS: dict[str, str] = {
     "served_power_kw": "kW",
     "grid_power_kw": "kW",
     "solar_power_kw": "kW",
+    "generator_power_kw": "kW",
     "battery_power_kw": "kW",
     "battery_soc_percent": "%",
     "battery_temperature_c": "degC",
@@ -152,6 +153,7 @@ _CHANNEL_UNITS: dict[str, str] = {
     "water_remaining_l": "L",
     "indoor_temperature_c": "degC",
     "outdoor_temperature_c": "degC",
+    "ml_anomaly_score": "score",
 }
 
 

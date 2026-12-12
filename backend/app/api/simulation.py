@@ -12,6 +12,11 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from ..models.api import (
     AutonomyForecastResponse,
     ForecastMetrics,
+    MLEvaluationMetrics,
+    MLEvaluationSummary,
+    MLModelStatusResponse,
+    MLScoreHistoryPoint,
+    MLTrainingDatasetInfo,
     OptimizationPlanResponse,
     ResourceAutonomy,
     RuntimeStateResponse,
@@ -312,6 +317,60 @@ async def virtual_execute(
         scenario_id=twin.scenario.id,
         shed_consumer_ids=sorted(requested),
         metrics=_metrics_from_trace(trace),
+    )
+
+
+@router.get("/ml/status", response_model=MLModelStatusResponse)
+async def ml_status(history_limit: int = 200) -> MLModelStatusResponse:
+    """Phase B5/B6, section 8 — model status/version/threshold/current
+    score/history/evaluation metrics/dataset info for the frontend. Never
+    404s: "not_trained" is a valid, expected status (S-3's "the system
+    keeps running on rules alone" applies to this endpoint too — it just
+    reports that state honestly instead of erroring)."""
+    from ..modules.ml import ml_detector
+    from ..modules.ml.features import is_compatible
+    from ..simulator import sim_engine
+
+    twin = sim_engine.current_twin()
+    active_object_id = twin.cfg.id if twin else None
+    active_object_compatible = is_compatible(twin.roles) if twin else None
+
+    history = ml_detector.score_history(limit=history_limit, object_id=active_object_id)
+    current_score = history[-1]["score"] if history else None
+    current_is_anomaly = history[-1]["is_anomaly"] if history else None
+
+    meta = ml_detector.metadata
+    evaluation = None
+    training_dataset = None
+    if meta is not None:
+        ev = meta.evaluation
+        evaluation = MLEvaluationSummary(
+            isolation_forest=MLEvaluationMetrics(**ev["isolation_forest"]),
+            isolation_forest_scenario_fault_only=MLEvaluationMetrics(**ev["isolation_forest_scenario_fault_only"]),
+            isolation_forest_synthetic_combination_only=MLEvaluationMetrics(**ev["isolation_forest_synthetic_combination_only"]),
+            rule_based_comparison=MLEvaluationMetrics(**ev["rule_based_comparison"]),
+            target_val_fpr=ev["target_val_fpr"],
+            train_seconds=ev["train_seconds"],
+        )
+        training_dataset = MLTrainingDatasetInfo(**meta.training_dataset)
+
+    return MLModelStatusResponse(
+        status=ml_detector.status,
+        load_error=ml_detector.load_error,
+        version=meta.version if meta else None,
+        trained_at=meta.trained_at if meta else None,
+        feature_names=meta.feature_names if meta else [],
+        threshold=meta.threshold if meta else None,
+        training_dataset=training_dataset,
+        evaluation=evaluation,
+        active_object_id=active_object_id,
+        active_object_compatible=active_object_compatible,
+        current_score=current_score,
+        current_is_anomaly=current_is_anomaly,
+        score_history=[
+            MLScoreHistoryPoint(ts_minute=h.get("ts_minute"), score=h["score"], is_anomaly=h["is_anomaly"])
+            for h in history
+        ],
     )
 
 

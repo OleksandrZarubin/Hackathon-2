@@ -49,6 +49,52 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Operator confirmed a resource-saving plan. Journaling only — no physical state changed (S-4).",
         "Оператор підтвердив план збереження ресурсів. Лише запис у журнал — фізичний стан не змінено (S-4).",
     ),
+    # --- Rule-Based Anomaly Detector (Phase B5, app/modules/anomaly_rules.py) ---
+    "anomaly.voltage_sag": (
+        "Sensor reading below its normal voltage range (possible voltage sag).",
+        "Показання датчика нижче норми напруги (можливий провал напруги).",
+    ),
+    "anomaly.voltage_surge": (
+        "Sensor reading above its normal voltage range (possible overvoltage).",
+        "Показання датчика вище норми напруги (можлива перенапруга).",
+    ),
+    "anomaly.load_abnormal": (
+        "Electrical load reading outside its configured normal range.",
+        "Показання електричного навантаження виходить за межі норми.",
+    ),
+    "anomaly.battery_soc_low": (
+        "Battery state of charge below its configured normal range.",
+        "Рівень заряду акумулятора нижче норми.",
+    ),
+    "anomaly.battery_overheat": (
+        "Battery temperature reading above its configured normal range.",
+        "Температура акумулятора вище норми.",
+    ),
+    "anomaly.water_level_low": (
+        "Water tank level below its configured normal range.",
+        "Рівень води в баку нижче норми.",
+    ),
+    "anomaly.fuel_level_low": (
+        "Fuel tank level below its configured normal range.",
+        "Рівень паливного бака нижче норми.",
+    ),
+    "anomaly.indoor_temp_out_of_range": (
+        "Indoor temperature outside its configured normal range.",
+        "Температура в приміщенні виходить за межі норми.",
+    ),
+    "anomaly.sensor_out_of_range": (
+        "Sensor reading outside its configured normal range.",
+        "Показання датчика виходить за межі норми.",
+    ),
+    "anomaly.resource_critical_reserve": (
+        "Resource level at or below its configured reserve level (critical).",
+        "Рівень ресурсу на рівні резерву або нижче (критично).",
+    ),
+    # --- Isolation Forest ML anomaly detector (Phase B6, app/modules/ml/) ---
+    "anomaly.ml_detected": (
+        "ML anomaly detector flagged an unusual combination of telemetry readings (advisory only — see docs/ML_MODEL.md).",
+        "ML-детектор аномалій виявив незвичну комбінацію показань телеметрії (лише рекомендаційно — див. docs/ML_MODEL.md).",
+    ),
 }
 
 

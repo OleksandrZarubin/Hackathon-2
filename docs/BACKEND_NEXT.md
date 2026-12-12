@@ -1,148 +1,92 @@
-# Backend Next Session — B5/B6: Rule-Based Anomaly Detection & Isolation Forest
+# Backend Next Session
 
-> Prepared at the end of the B3/B4 (Autonomy Forecast & Resource
-> Optimization) session. Copy the prompt below to start the next session
-> on branch `feature/backend`.
+> Prepared at the end of the B5/B6 (Rule-Based Anomaly Detector &
+> Isolation Forest ML Detector) session. Branch: `feature/backend`.
 
-## What B3/B4 left you
+## What B5/B6 left you
 
-- `backend/app/modules/forecast.py`, `optimizer.py`, `strategies.py` —
-  Autonomy Forecast Engine, Resource Optimization Engine, Strategy
-  Comparison. 106 backend tests pass.
-- `DigitalTwin.fork()` is the one place a forecast/what-if run is
-  isolated from the live twin (deep-copied state, fresh RNG). If B5's
-  anomaly detector or B6's Isolation Forest need to evaluate telemetry
-  without touching the live sim, this is the pattern to reuse — don't
-  invent a second one.
-- `ObjectRuntimeState.service_availability` (equipment_id → powered this
-  step) and `ObjectRuntimeState.resource_levels`/`prev_resource_levels`
-  already exist — the per-step telemetry sample
-  (`ObjectRuntimeState.telemetry`, with small seeded/reproducible sensor
-  noise on voltage/current) is what B6's Isolation Forest should train
-  on; don't build a second telemetry pipeline.
-- `app/event_messages.py` is the one place event codes get bilingual
-  text — add new anomaly codes there, don't inline strings elsewhere.
-- The auto-advance loop (`app/simulator.py`) now runs real-time stepping;
-  B5's detector should run *inside* `digital_twin.py`'s step (or be
-  called right after it, from the same place `step_and_journal()` already
-  journals physics events) so it sees every step, auto-advanced or
-  manual, exactly once — not bolted onto only one of the two call paths.
-- `app/security.py`'s `require_demo_token` gates mutating endpoints only
-  — B5/B6 shouldn't need new mutating endpoints beyond maybe a "train
-  model" trigger, which should also be gated the same way.
-- `configs/scenarios/prolonged-outage.json` and the existing demo fixture
-  are good sources of both normal and anomalous telemetry for B6 — see
-  `docs/EXPERIMENT_RESULTS.md` for what "normal" vs. "deficit" looks like
-  in the numbers.
+- `backend/app/modules/anomaly_rules.py` — the Rule-Based Anomaly
+  Detector. Pure functions (`evaluate_sensor_rules`,
+  `evaluate_reserve_critical`); integrated into
+  `DigitalTwin.step()`. Full category/code table and the "why isn't X
+  duplicated" reasoning: `docs/ANOMALY_RULES.md`.
+- `backend/app/modules/ml/` — the Isolation Forest ML detector
+  (`features.py`, `dataset.py`, `train.py`, `model.py`). Training is a
+  separate, reproducible script:
+  `backend/scripts/train_anomaly_detector.py`. Trained artifacts are
+  committed: `data/ml/model/isolation_forest.joblib` +
+  `model_metadata.json` (small — a few MB; the raw dataset CSVs are
+  gitignored, see `.gitignore`'s `data/ml/datasets/` entry).
+- Both run inside `DigitalTwin.step()`, once per **live** step only —
+  `DigitalTwin._skip_anomaly_detection` turns them off for forecast/
+  optimizer/strategy forks and for the standalone twins
+  `app/modules/ml/dataset.py` builds to generate training data (ADR-013).
+  If you add a third thing that needs to run "once per live step,
+  regardless of manual/auto-advance," this is the pattern and the flag
+  to reuse — don't invent a second one.
+- New endpoint: `GET /simulation/ml/status`. No new endpoint was needed
+  for the rule-based detector or for ML alerts themselves — both flow
+  through the *existing* `AlertItem`/`EventJournalEntry` (`reason_code`
+  in the `anomaly.*` namespace). `ml_anomaly_score` is a new telemetry
+  channel (flows through the existing `GET /objects/{id}/timeseries`),
+  not a new endpoint either.
+- `speed_factor`'s implementation was already correct
+  (`app/simulator.py::auto_interval_seconds`, now extracted as a pure,
+  directly-tested function) — only the docs were confusingly worded.
+  x360 fast-demo speed works and is tested
+  (`tests/test_api.py::test_x360_auto_advance_does_not_skip_steps`).
+- `docs/FRONTEND_STATUS.md`'s "For Developer 1" section, referenced in
+  the B5/B6 brief, **does not exist** in the file as it stands today —
+  checked, not invented. If Developer 2 has feedback to give, it needs
+  to actually be added to that file (or communicated some other way)
+  before a future session can act on it.
+- Tests: 132 → 174. Full list of new files:
+  `tests/test_anomaly_rules.py`, `tests/test_ml.py`,
+  `tests/test_simulator.py`; additions to `tests/test_api.py`.
 
-## Prompt for the next session
+## What's still open
 
-```
-# SEAC — B5/B6: RULE-BASED ANOMALY DETECTION & ISOLATION FOREST
+- **SQLite persistence** for the journal + timeseries — still in-memory
+  (pre-existing, carried forward from every prior session's notes).
+- **Multi-stage/time-varying shedding schedules** — the optimizer's plan
+  is still a single "shed now, for the whole horizon" decision
+  (pre-existing, `app/modules/optimizer.py`'s own documented
+  simplification).
+- **A connectivity physics subsystem** — if a future object config uses
+  `kind: connectivity`/`type: network_link`, `anomaly_rules.py`'s generic
+  `evaluate_reserve_critical` would automatically cover a `reserve_level`
+  on it with zero extra code, but no sensor-range mapping exists yet for
+  a connectivity quantity (no telemetry channel exists to read from).
+- **A second object fixture, or a documented second ML model.** Today's
+  Isolation Forest only scores objects that resolve all of bus/battery/
+  water/heat/generator roles (`is_compatible()`) — `demo_school_a1` is
+  the only one that does. If a structurally different community object
+  is ever added (e.g. one with no generator), it will correctly get
+  `score() -> None` forever until this is addressed — not a bug, but
+  worth planning for before it's needed live.
+- **Threshold transfer gap.** The ML model's validation-calibrated
+  threshold (target 2% FPR) realizes 11.5% FPR on the held-out test
+  split (`docs/ML_EVALUATION.md`) — real measured variance in the
+  synthetic dataset's run-to-run diversity, reported honestly, not
+  papered over. Worth a closer look (larger validation set? narrower
+  "normal" perturbation bands?) before a live demo audience sees a lot
+  of ML-driven false positives, though the rule-based detector's own
+  accuracy is unaffected by this (it uses a completely different,
+  non-learned threshold).
+- **Training script hyperparameters are defaults**, not exhaustively
+  tuned — per the brief's own instruction not to fit test data for a
+  nicer-looking number. A future session COULD explore `contamination`,
+  `n_estimators`, or the validation-set size, but should keep reporting
+  honest test-split numbers either way, not chase a target metric.
 
-Продолжаем SEAC для INTITA Hackathon 2026 (презентация 13 декабря).
+## Rules for the next session
 
-Работай исключительно в ветке feature/backend. Не редактируй frontend/ и
-материалы дизайнера. Контракты — по согласованию, с явным списком
-изменений для frontend-разработчика.
-
-## 1. Перед началом изучи
-
-- CLAUDE.md, docs/PROJECT_CONTEXT.md, docs/ARCHITECTURE.md,
-  docs/SAFETY_REQUIREMENTS.md (особенно S-3: ML — только рекомендательный),
-  docs/DECISIONS.md (ADR-003, ADR-008), docs/BACKEND_STATUS.md,
-  docs/BACKEND_NEXT.md (этот файл), docs/EXPERIMENT_RESULTS.md
-- backend/app/modules/ целиком — особенно state.py, digital_twin.py,
-  forecast.py (DigitalTwin.fork() — паттерн изоляции для B6)
-- backend/app/event_messages.py, backend/app/journal.py
-
-Независимый аудит подтвердил: 106 backend-тестов проходят после B3/B4.
-
-## 2. Этап B5 — Rule-Based Anomaly Detector
-
-Создай backend/app/modules/anomaly_rules.py.
-
-Используй Sensor.normal_min/normal_max из ObjectConfig (уже валидируются
-Pydantic — см. object_config.py). На каждом шаге симуляции сопоставляй
-текущее значение величины, которую датчик наблюдает (Sensor.quantity,
-Sensor.source), с нормальным диапазоном.
-
-Severity:
-- warning — выход за normal_min/normal_max.
-- critical — для порогов безопасности по виду ресурса (задокументируй,
-  какие именно пороги и почему — не изобретай без основания; если для
-  demo_school_a1 нет явных critical-порогов за пределами normal_min/max,
-  используй reserve_level ресурса как единственный обоснованный
-  critical-порог и явно укажи это как решение).
-
-Не дублируй события, которые уже генерирует digital_twin.py
-(battery.low_reserve, water.low_reserve, fuel.critically_low и т.д.) —
-где физический модуль уже покрывает условие, anomaly_rules.py не должен
-создавать параллельный, расходящийся сигнал по той же причине. Если
-хочешь унифицировать — обсуди замену старых edge-triggered проверок в
-digital_twin.py на вызов этого нового модуля вместо дублирования, но не
-переписывай физику без необходимости.
-
-Интегрируй вызов в DigitalTwin.step() (или сразу после него в одном
-общем месте — см. "What B3/B4 left you" выше про auto-loop) так, чтобы
-анализ срабатывал на каждом шаге ровно один раз, независимо от
-ручного/автоматического режима.
-
-## 3. Этап B6 — Isolation Forest (ML, только рекомендательный — S-3)
-
-Создай backend/app/modules/ml/ (или anomaly_ml.py — на твоё решение,
-задокументируй).
-
-Жёсткое ограничение (S-3, ADR-003): ML-модуль НЕ ИМЕЕТ права импортировать
-registry или sim_engine, не изменяет состояние, не блокирует ничего.
-Выход — только AlertItem с severity ∈ {info, warning}, никогда critical.
-
-1. Генерация синтетического датасета "нормального дня": используй
-   существующий normal-day сценарий, запусти digital twin (через
-   DigitalTwin.fork() или отдельный экземпляр — не трогай живую
-   симуляцию) на N повторов с разными seed, собери telemetry (уже
-   содержит воспроизводимый шум по voltage/current — используй его).
-2. Обучи sklearn.ensemble.IsolationForest на этом датасете (фичи —
-   перечисли явно и обоснуй выбор).
-3. Оценка модели: раздели на train/test, посчитай honest-метрики
-   (contamination rate, score distribution) — не утверждай точность без
-   реального расчёта. Задокументируй ограничения модели (docs уже
-   требуют: "All simulation models must have documented limitations" —
-   ADR-008 уже фиксирует общее ограничение, добавь специфику).
-4. На каждом шаге живой симуляции — скоринг текущего вектора телеметрии,
-   порог → AlertItem(severity=info). Не обучай модель на лету из живых
-   данных живой симуляции без явного основания (риск data leakage/
-   нестабильности демо) — обучение должно быть отдельным, воспроизводимым
-   шагом (скрипт или вызов API с понятным статусом "модель не обучена" до
-   первого запуска).
-
-## 4. Event Journal → AlertItem
-
-Проверь, что путь ML-алертов до frontend согласован с уже существующим
-AlertItem (backend/app/models/api.py) и GET /api/v1/objects/{id}/alerts
-(сейчас — стаб, возвращает []). Это может быть первая сессия, где этот
-endpoint становится реальным — учти оба источника (rule-based + ML) без
-дублирования.
-
-## 5. Правила
-
-- Не трогай forecast.py/optimizer.py/strategies.py без необходимости —
-  они закончены и протестированы.
-- Не ломай существующие 106 тестов.
-- Любое изменение contracts/openapi.json или моделей в
-  backend/app/models/api.py — явно перечисли для frontend-разработчика.
-- SQLite-персистентность журнала — если возьмёшься, явно обозначь как
-  отдельную подзадачу с её собственными тестами миграции данных; не
-  обязательна для B5/B6, но давно отложена (см. BACKEND_STATUS.md).
-
-## 6. После выполнения
-
-Прогони тесты, проверь git diff на предмет выхода за рамки задачи,
-закоммить, запушь в feature/backend, обнови docs/BACKEND_STATUS.md,
-подготовь docs/BACKEND_NEXT.md для оставшихся задач (SQLite-персистентность,
-многоэтапные/динамические планы отключения, что ещё останется).
-Подготовь сообщение для frontend-разработчика. Не выполняй merge в main.
-Остановись.
-
-Начинай B5.
-```
+- Don't touch `frontend/` or `design/` (Developer 2 / Designer owned).
+- Don't rewrite `forecast.py`/`optimizer.py`/`strategies.py` without a
+  real need — they're finished and tested, and B5/B6 left them
+  completely alone except for the one defensive addition
+  (`_skip_anomaly_detection`, ADR-013) needed to keep their own
+  (pre-existing, already-measured) performance characteristics intact.
+- Any further `contracts/openapi.json` or `backend/app/models/api.py`
+  change needs an explicit note for the frontend developer, same as
+  every prior session.

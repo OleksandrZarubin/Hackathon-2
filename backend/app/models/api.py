@@ -277,3 +277,88 @@ class SavedPlan(StrictModel):
     scenario_id: Slug
     created_at: datetime
     actions: list[DynamicPlanAction]
+
+
+# ---------------------------------------------------------------------------
+# Phase B5/B6 — Rule-Based Anomaly Detector & Isolation Forest ML detector
+# ---------------------------------------------------------------------------
+# Rule-based anomaly findings surface through the EXISTING AlertItem /
+# EventJournalEntry models above (reason_code in the "anomaly.*" namespace
+# — see app/modules/anomaly_rules.py and app/event_messages.py) — no new
+# model was needed for that half of B5/B6, per the brief's "не создавай
+# лишние endpoint/модели, если данные можно встроить в существующие"
+# instruction. The ML model's own status/version/metrics/history has no
+# existing home, so MLModelStatusResponse below is the one new model this
+# phase adds, backing the one new endpoint GET /simulation/ml/status.
+
+
+class MLEvaluationMetrics(StrictModel):
+    """Honest, actually-computed metrics — see docs/ML_EVALUATION.md for
+    how these were produced and why they should NOT be read as "real
+    hardware accuracy" (synthetic data only, see `training_dataset`)."""
+
+    precision: float
+    recall: float
+    f1: float
+    false_positive_rate: float
+    confusion_matrix: dict[str, int] = Field(description="Keys: tp, fp, tn, fn.")
+    n_normal: int
+    n_anomalous: int
+    inference_seconds_per_sample: float
+    note: str | None = Field(default=None, description="Caveat specific to this metric group, if any.")
+
+
+class MLTrainingDatasetInfo(StrictModel):
+    object_config: Slug
+    generator_rng_seed: int
+    num_normal_runs: int
+    steps_per_run: int
+    n_train: int
+    n_val: int
+    n_test: int
+    n_scenario_anomalous: int
+    n_synthetic_combination_anomalous: int
+    split_method: str
+    generation_seconds: float
+    note: str = Field(description="Explicit synthetic-data disclosure — see the brief's own requirement.")
+
+
+class MLEvaluationSummary(StrictModel):
+    isolation_forest: MLEvaluationMetrics = Field(description="Against the full anomalous evaluation set (scenario-fault + synthetic combination rows).")
+    isolation_forest_scenario_fault_only: MLEvaluationMetrics
+    isolation_forest_synthetic_combination_only: MLEvaluationMetrics = Field(
+        description="The brief's explicit 'individually normal, jointly abnormal' test cases — see app/modules/ml/dataset.py."
+    )
+    rule_based_comparison: MLEvaluationMetrics = Field(
+        description="The deterministic detector (app/modules/anomaly_rules.py), scored on the same real-telemetry rows, for a head-to-head comparison."
+    )
+    target_val_fpr: float = Field(description="The false-positive rate the threshold was calibrated to achieve on the validation split.")
+    train_seconds: float
+
+
+class MLScoreHistoryPoint(StrictModel):
+    ts_minute: float | None
+    score: float = Field(description="Higher = more anomalous (see app/modules/ml/model.py). NOT a probability of failure.")
+    is_anomaly: bool
+
+
+class MLModelStatusResponse(StrictModel):
+    status: Literal["ready", "not_trained"] = Field(
+        description="'not_trained': no model artifact found on disk — the system keeps running on the rule-based detector alone (S-3)."
+    )
+    load_error: str | None = None
+    version: str | None = None
+    trained_at: datetime | None = None
+    feature_names: list[str] = Field(default_factory=list)
+    threshold: float | None = None
+    training_dataset: MLTrainingDatasetInfo | None = None
+    evaluation: MLEvaluationSummary | None = None
+    active_object_id: Slug | None = Field(default=None, description="The object the currently active simulation (if any) is running.")
+    active_object_compatible: bool | None = Field(
+        default=None,
+        description="Whether the active object's resolved subsystems match this model's assumed feature set "
+        "(app/modules/ml/features.py::is_compatible) — null if no simulation is active.",
+    )
+    current_score: float | None = None
+    current_is_anomaly: bool | None = None
+    score_history: list[MLScoreHistoryPoint] = Field(default_factory=list)

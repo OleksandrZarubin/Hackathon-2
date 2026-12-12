@@ -134,6 +134,49 @@ describe("Dispatcher Dashboard", () => {
   });
 });
 
+describe("resilience: every page under backend failure", () => {
+  const PAGES = ["/", "/dispatcher", "/analytics", "/analytics/school-a1", "/events", "/demo"];
+  const failing = (status: number | "offline") =>
+    createHttpAdapter({
+      baseUrl: "",
+      fetchImpl: async () => {
+        if (status === "offline") throw new TypeError("Failed to fetch");
+        return new Response("", { status });
+      },
+    });
+
+  it.each(PAGES)("%s: offline → localized error with retry, no crash", async (path) => {
+    setApiAdapter(failing("offline"));
+    renderAt(path);
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.some((a) => a.textContent?.includes("Не вдається з'єднатися із сервером."))).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Повторити" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+
+  it.each(PAGES)("%s: HTTP 500 → localized server error", async (path) => {
+    setApiAdapter(failing(500));
+    renderAt(path);
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.some((a) => a.textContent?.includes("Помилка сервера (500)."))).toBe(true);
+  });
+
+  it.each(PAGES)("%s: pending backend → loading state", async (path) => {
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: () => new Promise<Response>(() => {}) }));
+    renderAt(path);
+    expect((await screen.findAllByRole("status")).some((s) => /Завантаження/.test(s.textContent ?? ""))).toBe(true);
+  });
+
+  it("retry recovers once the backend is back", async () => {
+    setApiAdapter(failing("offline"));
+    renderAt("/dispatcher");
+    await screen.findByRole("alert");
+    setApiAdapter(createMockAdapter());
+    await userEvent.click(screen.getByRole("button", { name: "Повторити" }));
+    expect(await screen.findByRole("link", { name: "Міська лікарня Б2" })).toBeInTheDocument();
+  });
+});
+
 describe("Object Analytics", () => {
   beforeEach(() => setApiAdapter(createMockAdapter()));
 

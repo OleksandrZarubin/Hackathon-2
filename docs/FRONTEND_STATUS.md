@@ -10,7 +10,8 @@
 | F2/F3 | Shared components, Resident + Dispatcher, Object Analytics, polling, dynamic mock, i18n audit, Demo/Journal | ✅ Done (2026-12-12, commit `430266a`) |
 | F6a | Live API integration with backend B2, optimizer-ready panels | ✅ Done (2026-12-12, `ffb8b3e`) |
 | F6b | Backend B3/B4 contract sync: forecast, optimization plan, strategy comparison, virtual execution, runtime state, auto-advance loop, operator token | ✅ Done (2026-12-12, `be76826`) |
-| F6c | **Contract 0.3.1 sync** (backend `2c88639`): virtual/real time split, event lifecycle + acknowledge, real alerts, `simulation_run_id`, agreed `speed_factor`; Isolation Forest panel prepared | ✅ Done (2026-12-12) — this session |
+| F6c | Contract 0.3.1 sync (backend `2c88639`): virtual/real time split, event lifecycle + acknowledge, real alerts, `simulation_run_id`, agreed `speed_factor`; Isolation Forest panel prepared | ✅ Done (2026-12-12, `879c9e6`) |
+| F6d | **Stabilization while backend does B5/B6**: page resilience, EN/UK audit, loading/error/unavailable states, no-ML behaviour, live optimizer check | ✅ Done (2026-12-12) — this session |
 | F4 | Journal pagination, Isolation Forest data when the backend ships it | ⏳ Next (see `FRONTEND_NEXT.md`) |
 | F5 | Designer mockups (designer is working on the Resident page and the Demo panel) | Waiting for `design/` |
 | F7 | Testing, responsiveness, fixes, polish | — |
@@ -39,7 +40,25 @@ frontend is now synced (section F6c). No frontend emulation was ever added.
 | 4 | `simulation_run_id` per start, `null` after reset; journal history kept | ✅ Journal defaults to the current run, toggle for all history; Resident recent events per run. |
 | 5 | `speed_factor` = virtual-time acceleration, ×60 = 1 virtual minute per real second | ✅ Demo default ×60, options ×1/10/60/120/300, hint explains it; mock follows the same rule. Measured on the real backend: ≈1 virtual min/s at ×60. |
 
-## F6c: contract 0.3.1 sync (this session)
+## F6d: stabilization during backend B5/B6 (this session)
+
+Backend is on B5/B6 (Isolation Forest training, ML fields in API/OpenAPI, handoff update, `speed_factor` wording).
+`origin/feature/backend` is still `2c88639` — no new contract to sync. Contract and endpoints untouched.
+
+| Task | Result |
+|---|---|
+| Page stability | New `resilience` suite: each page (`/`, `/dispatcher`, `/analytics`, `/analytics/school-a1`, `/events`, `/demo`) × offline / HTTP 500 / pending backend → localized error + retry, or loading; heading always renders; retry recovers. |
+| EN/UK localization | Audit: 356 = 356 keys, no empty values, placeholders match. Strings equal in both languages are intentional (units, `EN`/`UK`, `×{{n}}`, "X-Demo-Token"). No hard-coded visible text in components. New test: every dynamic key `t(\`group.${value}\`)` exists in both languages for each enum (severity, status, trend, priority, chart groups, telemetry, event status/type, all 14 backend event codes, forecast subsystems, optimizer status/action/method/strategy, reason/safety codes, services, resource kinds, equipment types, demo actions). All present. |
+| Loading / error / unavailable | Covered by the resilience suite + component tests (`ErrorState`, `AnomalyPanel`, optimizer panels' reasons). |
+| No ML model | `AnomalyPanel`: missing, `null`, `NaN`, `Infinity` → "Unavailable"; HTTP error → localized error; a number only if the backend sends a finite one. Removed the assumed "0–1 scale" note — the scale is defined by the B5/B6 contract, not guessed. Live: Analytics shows "Unavailable" against `2c88639` (no ML field). |
+| Optimizer on the real backend | `school-a1` / `prolonged-outage`, target 72 h, through the UI with the real HTTP adapter: plan **feasible** — shed classroom lighting (12 kW) and admin IT (4 kW), critical loads never shed; preview (virtual execute) → overall > 72 h, unserved critical 0 kWh; strategy comparison A 42.2 h / 80.2 kWh critical unserved, B > 72 h / 3 shed, C (SEAC) > 72 h / 2 shed / 0 kWh; Confirm → `plan.confirmed` journaled (status resolved), consumer states unchanged (journaling only). `extended-outage` gives `no_action_needed`, shown correctly. |
+| EN on the real backend | All pages render in English against the live backend without `console.error`. |
+| Design | Still no designer files (`design/` absent on every branch, locally, Desktop/Downloads). Main page not changed. |
+| git hygiene | Only frontend sources, tests and this file committed. `docs/FRONTEND_API_HANDOFF.md` (Developer 1's) and the stray `ync backend B2 API contracts…` file stay untracked. Temporary live test deleted, scratch worktree removed. |
+
+Chrome extension was not connected this session either — the live checks ran the real pages in jsdom against uvicorn :8000. A visual pass in a browser before 13 Dec is still on the list.
+
+## F6c: contract 0.3.1 sync (previous session)
 
 Source: `origin/feature/backend` @ `2c88639`, `docs/FRONTEND_API_HANDOFF.md`. `contracts/openapi.json` synced
 byte-identical (it was already copied into the working tree; committed as-is).
@@ -151,10 +170,9 @@ Data each screen needs, to agree with the designer:
 | `npm ci` | ✅ 0 vulnerabilities |
 | `npm run typecheck` | ✅ |
 | `npm run lint` (oxlint) | ✅ 0 warnings |
-| `npm test` | ✅ **113 / 113** (was 109) |
+| `npm test` | ✅ **152 / 152** (was 113) |
 | `npm run build` | ✅ main 361 kB (116 kB gzip); Analytics chunk 449 kB (126 kB gzip, lazy) |
-| Backend tests (scratch worktree @ `2c88639`) | ✅ 132 passed |
-| **Real backend 0.3.1** (uvicorn :8000 + Vite proxy) | ✅ See below |
+| **Real backend 0.3.1** (uvicorn :8000) | ✅ See F6d and below |
 
 Real-backend run:
 - curl through the Vite proxy: start → `simulation_run_id` present; timeseries points carry `ts` (virtual UNIX s), `simulation_minute`, `created_at`; `/objects/school-a1/alerts` returns the real `grid.outage` (`type: grid`, `status: active`); `/events` entries carry `status` and run id; `speed ×60` + resume advanced 40 → 46 virtual min in ≈5 s.

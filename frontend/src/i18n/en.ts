@@ -244,7 +244,6 @@ const en = {
       reason: "The Isolation Forest model is being implemented on the backend. No score is shown until it provides one.",
       loading: "Loading anomaly score…",
       score: "Anomaly score",
-      scale: "0 = typical, 1 = most unusual",
       advisory: "Advisory only — never triggers actions.",
     },
   },

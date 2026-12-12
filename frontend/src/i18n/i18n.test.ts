@@ -3,6 +3,11 @@ import en from "./en";
 import uk from "./uk";
 import i18n, { LANGUAGE_STORAGE_KEY, setLanguage, toLanguage } from "./index";
 import { pickLocalized } from "./localized";
+import { EVENT_STATUSES, EVENT_TYPES } from "../domain/events";
+import { FORECAST_SUBSYSTEMS } from "../domain/optimizer";
+import { CHART_GROUPS, TELEMETRY_KEYS } from "../domain/quantities";
+import { RESIDENT_SERVICES } from "../domain/resources";
+import { PRIORITIES, SEVERITIES } from "../domain/status";
 
 type Tree = { readonly [k: string]: string | Tree };
 
@@ -33,6 +38,46 @@ describe("translations", () => {
   it("interpolation placeholders match between languages", () => {
     for (const [k, v] of enLeaves) expect(placeholders(ukLeaves.get(k) ?? ""), k).toEqual(placeholders(v));
   });
+});
+
+describe("dynamic keys (t(`group.${value}`)) cover every enum value in both languages", () => {
+  const enLeaves = leaves(en);
+  const ukLeaves = leaves(uk);
+  const groups: Record<string, readonly string[]> = {
+    "common.severity": SEVERITIES,
+    "common.status": ["ok", "degraded", "critical", "offline", "unknown", "not_applicable"],
+    "common.trend": ["rising", "stable", "falling"],
+    priority: PRIORITIES,
+    "charts.group": CHART_GROUPS,
+    telemetry: Object.keys(TELEMETRY_KEYS),
+    eventStatus: EVENT_STATUSES,
+    eventType: EVENT_TYPES,
+    "forecast.subsystem": FORECAST_SUBSYSTEMS,
+    "optimizer.status": ["feasible", "partial_solution", "infeasible", "no_action_needed"],
+    "optimizer.action": ["shed", "restore"],
+    "optimizer.method": ["brute_force", "beam_search"],
+    "optimizer.strategyName": ["A", "B", "C"],
+    "reasonCode.optimizer": ["shed_to_extend_critical_autonomy", "no_shed_needed"],
+    safetyConstraint: ["never-critical", "respects-reserve-level"],
+    service: RESIDENT_SERVICES,
+    resourceKind: ["electricity", "water", "heat", "fuel", "connectivity", "generic"],
+    equipmentType: ["solar_array", "battery", "grid_connection", "generator", "pump", "storage_tank", "heat_source", "elevator", "lighting", "network_link", "load", "custom"],
+    "demo.action": ["start", "resume", "pause", "stop", "step", "reset", "speed", "demo"],
+    // Every code the backend's event_messages.py can emit (API 0.3.1).
+    eventCode: [
+      "grid.outage", "grid.voltage_sag", "water.supply_loss", "water.low_reserve", "water.pump_offline",
+      "generator.failure", "generator.stalled", "fault.unimplemented_type", "battery.low_reserve", "battery.depleted",
+      "infrastructure.elevator_offline", "fuel.critically_low", "power.critical_consumer_unserved", "plan.confirmed",
+    ],
+  };
+  for (const [group, values] of Object.entries(groups)) {
+    it(group, () => {
+      for (const v of values) {
+        expect(enLeaves.has(`${group}.${v}`), `en ${group}.${v}`).toBe(true);
+        expect(ukLeaves.has(`${group}.${v}`), `uk ${group}.${v}`).toBe(true);
+      }
+    });
+  }
 });
 
 describe("language handling", () => {

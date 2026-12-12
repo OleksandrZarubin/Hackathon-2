@@ -93,6 +93,13 @@ describe("shared components", () => {
     expect(panel()).toHaveTextContent(/реалізується на бекенді/);
     rerender(<AnomalyPanel loading />);
     expect(screen.getByRole("status")).toHaveTextContent("Завантаження оцінки аномалій");
+    // No model / malformed value → unavailable, never a number.
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) {
+      rerender(<AnomalyPanel score={bad} />);
+      expect(panel()).toHaveTextContent("Недоступно");
+    }
+    rerender(<AnomalyPanel error={new ApiError("http", "/x", 500)} />);
+    expect(panel()).toHaveTextContent("Помилка сервера (500).");
     rerender(<AnomalyPanel score={0.734} />);
     expect(panel()).toHaveTextContent("0,73");
     expect(panel()).toHaveTextContent("Лише дорадча");

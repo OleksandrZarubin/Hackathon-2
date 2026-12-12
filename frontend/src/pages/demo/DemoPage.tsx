@@ -13,6 +13,7 @@ import { api } from "../../api/client";
 import { LiveAnomalyPanel } from "../../components/AnomalyPanel";
 import DataFreshness from "../../components/DataFreshness";
 import InfrastructureScene from "../../components/scene/InfrastructureScene";
+import LivingField from "../../components/scene/LivingField";
 import ObjectSelector from "../../components/ObjectSelector";
 import { ErrorState, LoadingState } from "../../components/states";
 import { formatSimTime } from "../../domain/format";
@@ -62,6 +63,8 @@ export default function DemoPage() {
 
   return (
     <section className="page workspace">
+      <LivingField variant="demoHead" />
+      <LivingField variant="demoCorner" />
       <header className="workspace__head">
         <p className="workspace__kicker">{t("workspace.kicker")}</p>
         <h1>{t("workspace.title")}</h1>

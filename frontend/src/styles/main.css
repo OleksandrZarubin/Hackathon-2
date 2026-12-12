@@ -3,7 +3,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 .landing { max-width: 1920px; margin: 0 auto; padding: clamp(1rem, 3vh, 3rem) clamp(1rem, 3.65vw, 4.4rem) 4rem; }
 .hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5%; min-height: min(745px, calc(100svh - 150px)); }
 .hero__card { position: relative; min-width: 0; border: 2px solid var(--line); border-radius: 1.9rem; overflow: hidden; background: var(--surface); }
-.hero__text { display: flex; flex-direction: column; justify-content: center; padding: clamp(1.4rem, 2.1vw, 2.5rem); container-type: inline-size; background: radial-gradient(40% 38% at 8% 6%, rgb(160 152 253 / 0.5), transparent), radial-gradient(38% 36% at 20% 20%, rgb(245 157 143 / 0.42), transparent), radial-gradient(52% 46% at 96% 92%, rgb(245 157 143 / 0.32), transparent), var(--surface); }
+.hero__text { display: flex; flex-direction: column; justify-content: center; padding: clamp(1.4rem, 2.1vw, 2.5rem); container-type: inline-size; isolation: isolate; }
 .hero h1 { margin: 0 0 1.6rem; font-size: clamp(2.2rem, 12.3cqw, 6.5rem); font-weight: 800; line-height: 1.17; letter-spacing: -0.02em; text-transform: uppercase; overflow-wrap: break-word; }
 .hero__lead { margin: 0 0 2.2rem; max-width: 47rem; font-size: clamp(1.1rem, 3.5cqw, 1.85rem); line-height: 1.22; color: var(--text-muted); }
 .hero__buttons { display: flex; flex-wrap: wrap; gap: 1.2rem; margin-bottom: 1.4rem; }
@@ -12,7 +12,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 .hero__visual { display: grid; place-items: center; animation: fade 900ms var(--ease-enter); }
 /* Ring and building keep the mockup proportions: building = 91 % of the ring width. */
 .hero__scene { position: relative; width: min(88%, 46rem); aspect-ratio: 1; }
-.hero__scene .live-field { inset: -4%; }
+.hero__scene .living { inset: -4%; }
 .hero__scene img { position: absolute; left: 4.5%; top: 10%; width: 92%; height: auto; animation: rise 900ms var(--ease-enter); }
 
 .landing__section { padding-top: clamp(3.5rem, 8vh, 6.5rem); }

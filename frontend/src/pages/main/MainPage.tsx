@@ -11,7 +11,7 @@ import { routesFor } from "../../app/routes";
 import building from "../../assets/building.webp";
 import DemoLink from "../../components/DemoLink";
 import Reveal from "../../components/Reveal";
-import EnergyField from "../../components/scene/EnergyField";
+import LivingField from "../../components/scene/LivingField";
 import "../../styles/main.css";
 import FeatureArt, { type FeatureId } from "./FeatureArt";
 
@@ -25,6 +25,7 @@ export default function MainPage({ mode }: { mode: AppMode }) {
     <div className="landing">
       <section className="hero">
         <div className="hero__card hero__text stagger">
+          <LivingField variant="card" />
           <h1 style={at(0)}>{t("main.title")}</h1>
           <p className="hero__lead" style={at(2)}>
             {t("main.lead")}
@@ -41,7 +42,7 @@ export default function MainPage({ mode }: { mode: AppMode }) {
         </div>
         <div className="hero__card hero__visual">
           <div className="hero__scene">
-            <EnergyField live />
+            <LivingField variant="building" />
             <img src={building} alt={t("main.imageAlt")} width={1290} height={1110} fetchPriority="high" />
           </div>
         </div>

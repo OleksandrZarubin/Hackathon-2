@@ -9,7 +9,6 @@
   --duration-normal: 240ms;
   --duration-slow: 420ms;
   --duration-reveal: 620ms;
-  --duration-ambient: 18s;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0, 0, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);

@@ -18,7 +18,8 @@ import type { InfraId, InfraNode, SceneState } from "../../domain/infrastructure
 import { useInView } from "../../hooks/motion";
 import { useLocalized } from "../../i18n/localized";
 import AnimatedNumber from "../AnimatedNumber";
-import EnergyField from "./EnergyField";
+import "../../styles/scene.css";
+import LivingField from "./LivingField";
 
 /** Lines along the cables of the drawing (picture units). `link` = runs to a node beside the picture. */
 const FLOWS: { id: InfraId; d: string; link?: boolean }[] = [
@@ -90,7 +91,7 @@ export default function InfrastructureScene({ nodes, state, served, moving, pick
         <div className="scene__picture">
           <div className="scene__wide">
             <div className="scene__field">
-              <EnergyField />
+              <LivingField variant="scene" />
             </div>
             <svg viewBox="0 0 1860 980" aria-hidden="true" data-motion={moving && visible ? undefined : "paused"}>
               <g transform="translate(380 17)">

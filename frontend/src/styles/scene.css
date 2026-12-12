@@ -1,25 +1,3 @@
-/* Living Energy Field. The parent decides size and position. */
-.field-ring { position: absolute; inset: 0; pointer-events: none; isolation: isolate; --px: 0; --py: 0; animation: breathe var(--duration-ambient) ease-in-out infinite; }
-.field-ring i { position: absolute; display: block; }
-.field-ring__layer { inset: 6%; will-change: transform; background: radial-gradient(closest-side, transparent 52%, color-mix(in srgb, var(--c) 55%, transparent) 64%, var(--c) 74%, color-mix(in srgb, var(--c) 55%, transparent) 85%, transparent 98%); }
-.field-ring__layer--violet { --c: #a59dfb; left: 0; right: 12%; translate: calc(var(--px) * 10px) calc(var(--py) * 8px); animation: drift-a 17s ease-in-out infinite; }
-.field-ring__layer--green { --c: #93f5c1; inset: 8%; translate: calc(var(--px) * 5px) calc(var(--py) * 5px); animation: drift-b 20s ease-in-out infinite; }
-.field-ring__layer--red { --c: #fd9d96; left: 12%; right: 0; translate: calc(var(--px) * -8px) calc(var(--py) * -6px); animation: drift-c 19s ease-in-out infinite; }
-.field-ring__spot { width: 34%; height: 34%; mix-blend-mode: multiply; background: radial-gradient(closest-side, var(--c), transparent); opacity: 0.35; }
-.field-ring__spot--cyan { --c: #b5ecff; left: 6%; top: 52%; animation: orbit-a 23s ease-in-out infinite; }
-.field-ring__spot--pink { --c: #ffc7ea; right: 8%; top: 58%; animation: orbit-b 26s ease-in-out infinite; }
-.field-ring__spot--yellow { --c: #fff0b0; right: 24%; top: 6%; animation: orbit-a 29s ease-in-out infinite reverse; }
-/* White dots: invisible on white, so the texture shows only on the colour. */
-.field-ring__dots { inset: 0; background: radial-gradient(circle, rgb(255 255 255 / 0.8) 0.9px, transparent 1.4px) 0 0 / 4px 4px; animation: halftone 24s linear infinite; }
-
-@keyframes breathe { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: 0.78; scale: 1.018; } }
-@keyframes drift-a { 0%, 100% { transform: none; } 30% { transform: translate(1.6%, -1.4%) rotate(14deg) scale(1.02, 0.97); } 65% { transform: translate(-1.2%, 1.8%) rotate(-8deg) scale(0.98, 1.02); } }
-@keyframes drift-b { 0%, 100% { transform: none; } 40% { transform: translate(-1.4%, 1.2%) rotate(-12deg) scale(0.97, 1.02); } 70% { transform: translate(1%, -1.6%) rotate(10deg) scale(1.02, 0.99); } }
-@keyframes drift-c { 0%, 100% { transform: none; } 25% { transform: translate(-1.8%, 1%) rotate(10deg) scale(1.01, 0.97); } 60% { transform: translate(1.2%, -1.2%) rotate(-14deg) scale(0.98, 1.02); } }
-@keyframes orbit-a { 0%, 100% { transform: none; } 33% { transform: translate(24%, 48%) scale(1.2); } 66% { transform: translate(-8%, -40%) scale(0.9); } }
-@keyframes orbit-b { 0%, 100% { transform: none; } 35% { transform: translate(-30%, 40%) scale(0.9); } 70% { transform: translate(6%, -52%) scale(1.25); } }
-@keyframes halftone { to { transform: translate(8px, 8px); } }
-
 /* Infrastructure scheme (Demo). The stage is 1860 × 980 units, see InfrastructureScene. */
 .scene { position: relative; overflow: hidden; }
 .scene__stage { position: relative; aspect-ratio: 1860 / 980; width: 100%; max-width: 70rem; margin: 0 auto; }

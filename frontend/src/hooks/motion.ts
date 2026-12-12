@@ -32,42 +32,23 @@ export function useInView<T extends Element>(ref: RefObject<T | null>, { once = 
 }
 
 /**
- * Cursor parallax: eases `--px` / `--py` (−1…1) on the element towards the
- * pointer and back to 0 once it rests. Only for mouse-like devices; the frame
- * loop stops as soon as it settles.
+ * Runs `start(matches)` now and again whenever the media query flips; the
+ * function returned by `start` cleans up before each rerun. Does nothing
+ * where matchMedia does not exist (tests).
  */
-export function usePointerDrift<T extends HTMLElement>(ref: RefObject<T | null>, enabled = true): void {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !enabled || prefersReducedMotion() || !globalThis.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
-    const target = { x: 0, y: 0 };
-    const now = { x: 0, y: 0 };
-    let frame = 0;
-    let rest = 0;
-    const tick = () => {
-      now.x += (target.x - now.x) * 0.045;
-      now.y += (target.y - now.y) * 0.045;
-      el.style.setProperty("--px", now.x.toFixed(3));
-      el.style.setProperty("--py", now.y.toFixed(3));
-      frame = Math.abs(target.x - now.x) + Math.abs(target.y - now.y) > 0.004 ? requestAnimationFrame(tick) : 0;
-    };
-    const onMove = (e: PointerEvent) => {
-      target.x = (e.clientX / window.innerWidth) * 2 - 1;
-      target.y = (e.clientY / window.innerHeight) * 2 - 1;
-      if (!frame) frame = requestAnimationFrame(tick);
-      clearTimeout(rest);
-      rest = window.setTimeout(() => {
-        target.x = target.y = 0;
-        if (!frame) frame = requestAnimationFrame(tick);
-      }, 900);
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      clearTimeout(rest);
-      cancelAnimationFrame(frame);
-    };
-  }, [ref, enabled]);
+export function watchMedia(query: string, start: (matches: boolean) => () => void): () => void {
+  const mq = globalThis.matchMedia?.(query);
+  if (!mq) return () => {};
+  let stop = start(mq.matches);
+  const onChange = () => {
+    stop();
+    stop = start(mq.matches);
+  };
+  mq.addEventListener("change", onChange);
+  return () => {
+    mq.removeEventListener("change", onChange);
+    stop();
+  };
 }
 
 /**

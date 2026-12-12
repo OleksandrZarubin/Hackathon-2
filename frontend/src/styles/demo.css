@@ -1,5 +1,5 @@
 /* Demo workspace (design/demo): three columns, header row with metric cards. */
-.workspace { display: grid; gap: 1.1rem 1.4rem; grid-template-columns: minmax(17rem, 20rem) minmax(0, 1fr) minmax(17rem, 19.4rem); grid-template-areas: "head metrics object" "left scene right" "left bottom right"; grid-template-rows: auto auto 1fr; align-items: start; max-width: 1920px; margin: 0 auto; padding: 1.25rem clamp(1rem, 4.1vw, 5rem) 2.5rem; background: radial-gradient(30rem 11rem at 6rem 2rem, rgb(160 152 253 / 0.42), transparent 75%), radial-gradient(26rem 12rem at 23rem 7rem, rgb(245 157 143 / 0.36), transparent 75%), radial-gradient(22rem 26rem at 100% 92%, rgb(245 157 143 / 0.34), transparent 75%); }
+.workspace { display: grid; gap: 1.1rem 1.4rem; grid-template-columns: minmax(17rem, 20rem) minmax(0, 1fr) minmax(17rem, 19.4rem); grid-template-areas: "head metrics object" "left scene right" "left bottom right"; grid-template-rows: auto auto 1fr; align-items: start; max-width: 1920px; margin: 0 auto; padding: 1.25rem clamp(1rem, 4.1vw, 5rem) 2.5rem; position: relative; isolation: isolate; }
 .workspace__head { grid-area: head; align-self: center; }
 .workspace__head h1 { margin: 0.2rem 0; }
 .workspace__head p { margin: 0; }

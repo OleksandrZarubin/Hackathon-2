@@ -1,0 +1,67 @@
+/*
+ * Living Energy Field of the Main page hero (EnergyField `live`).
+ *
+ * Every wave is a pre-softened gradient (no blur filter) that moves only by
+ * translate / scale / rotate / opacity. X and Y run on different, unrelated
+ * periods, so each wave draws its own slowly changing curve: no visible loop
+ * and no restart jump (all cycles alternate). The un-animated state is the
+ * composed still picture used for prefers-reduced-motion.
+ */
+.live-field {
+  --px: 0; --py: 0; --amp: 1;
+  --sine: cubic-bezier(0.37, 0, 0.63, 1);
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden; opacity: 0.92;
+  mask: radial-gradient(closest-side, transparent 40%, rgb(0 0 0 / 0.5) 54%, #000 66%, #000 76%, rgb(0 0 0 / 0.45) 88%, transparent 100%);
+  animation: field-breath 18s var(--sine) infinite;
+}
+/* 0–4 s soft, 4–8 s rising, 8–12 s full, 12–18 s fading. */
+@keyframes field-breath { 0%, 100% { opacity: 0.68; } 22% { opacity: 0.74; } 44% { opacity: 1; } 64% { opacity: 0.97; } }
+
+.live-field i { position: absolute; display: block; }
+/* The element answers the pointer (--k px), its ::before travels on its own. */
+.wave { transform: translate(calc(var(--px) * var(--k) * 1px), calc(var(--py) * var(--k) * 1px)); }
+.wave::before {
+  content: ""; position: absolute; inset: 0; will-change: translate, transform, rotate, opacity;
+  background: radial-gradient(closest-side, var(--c) 0%, color-mix(in srgb, var(--c) 92%, transparent) 30%, color-mix(in srgb, var(--c) 56%, transparent) 57%, color-mix(in srgb, var(--c) 14%, transparent) 80%, transparent);
+  animation:
+    wave-x var(--tx) var(--sine) calc(var(--tx) * -0.37) infinite alternate,
+    wave-y var(--ty) var(--sine) calc(var(--ty) * -0.71) infinite alternate,
+    wave-turn var(--tr) var(--sine) calc(var(--tr) * -0.5) infinite alternate,
+    wave-glow var(--tg) var(--sine) calc(var(--tg) * -0.24) infinite alternate;
+}
+@keyframes wave-x { from { translate: calc(var(--dx) * -1 * var(--amp)) 0; } to { translate: calc(var(--dx) * var(--amp)) 0; } }
+@keyframes wave-y { from { transform: translateY(calc(var(--dy) * -1 * var(--amp))) scale(0.92, 1.1); } to { transform: translateY(calc(var(--dy) * var(--amp))) scale(1.12, 0.94); } }
+@keyframes wave-turn { from { rotate: -24deg; } to { rotate: 28deg; } }
+@keyframes wave-glow { from { opacity: 0.62; } to { opacity: 1; } }
+
+/* Green meets red as light, not paint: the seam turns yellow instead of brown. */
+.wave--green { mix-blend-mode: lighten; }
+.wave--violet { --c: #8b80ff; --k: 13; left: -8%; top: 2%; width: 62%; height: 76%; --dx: 11%; --dy: 13%; --tx: 11s; --ty: 8.3s; --tr: 19s; --tg: 7.1s; }
+.wave--red { --c: #ff7f7c; --k: -9; right: -8%; top: 6%; width: 60%; height: 80%; --dx: 10%; --dy: 14%; --tx: 9.4s; --ty: 12.1s; --tr: 17s; --tg: 8.7s; }
+.wave--green { --c: #5ff5a8; --k: 6; left: 14%; top: -12%; width: 72%; height: 66%; --dx: 19%; --dy: 11%; --tx: 12.7s; --ty: 9.1s; --tr: 23s; --tg: 9.9s; }
+.wave--blue { --c: #749cff; --k: 10; left: -4%; top: 52%; width: 54%; height: 50%; --dx: 17%; --dy: 13%; --tx: 10.3s; --ty: 13.3s; --tr: 21s; --tg: 6.7s; }
+.wave--rose { --c: #ff8ccf; --k: -12; right: 2%; top: 56%; width: 52%; height: 46%; --dx: 19%; --dy: 14%; --tx: 13.9s; --ty: 9.7s; --tr: 18s; --tg: 8.1s; }
+.wave--cyan { --c: #62eedb; --k: 4; left: 22%; top: 58%; width: 54%; height: 48%; --dx: 34%; --dy: 13%; --tx: 14.9s; --ty: 10.7s; --tr: 20s; --tg: 7.9s; }
+.wave--yellow { --c: #ffdc6b; --k: -5; right: 14%; top: 2%; width: 28%; height: 28%; --dx: 34%; --dy: 24%; --tx: 12.1s; --ty: 8.9s; --tr: 16s; --tg: 5.9s; }
+
+/*
+ * RGB halftone: white dots on a 5px diagonal lattice, with a red and a blue
+ * copy that slide about a pixel apart (chromatic aberration). It lives inside
+ * the masked, breathing field, so it fades at the edges and with the light.
+ */
+.halftone { inset: -10px; animation: halftone-drift 16s linear infinite; }
+.halftone::before, .halftone::after { position: absolute; inset: 0; background: radial-gradient(circle, var(--dot) 0.8px, transparent 1.5px) 0 0 / 5px 5px, radial-gradient(circle, var(--dot) 0.8px, transparent 1.5px) 2.5px 2.5px / 5px 5px; }
+.halftone--rgb::before { content: ""; --dot: rgb(255 50 110 / 0.5); translate: 1.2px 0.4px; animation: shift-red 7.3s var(--sine) infinite alternate; }
+.halftone--rgb::after { content: ""; --dot: rgb(40 120 255 / 0.5); translate: -1.2px -0.4px; animation: shift-blue 9.1s var(--sine) infinite alternate; }
+.halftone--light::before { content: ""; --dot: rgb(255 255 255 / 0.82); }
+@keyframes halftone-drift { to { transform: translate(10px, 10px); } }
+@keyframes shift-red { from { translate: 0.9px 0.1px; opacity: 0.7; } to { translate: 1.7px 0.6px; opacity: 1; } }
+@keyframes shift-blue { from { translate: -1.7px -0.5px; opacity: 1; } to { translate: -0.9px -0.1px; opacity: 0.7; } }
+
+/* Small screens: fewer, calmer waves. Pointer drift is already mouse-only. */
+@media (max-width: 760px) {
+  .live-field { --amp: 0.8; }
+  .wave--cyan, .wave--yellow { display: none !important; }
+  .wave { opacity: 0.85; }
+  .halftone--rgb { opacity: 0.75; }
+}

@@ -12,7 +12,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 .hero__visual { display: grid; place-items: center; animation: fade 900ms var(--ease-enter); }
 /* Ring and building keep the mockup proportions: building = 91 % of the ring width. */
 .hero__scene { position: relative; width: min(88%, 46rem); aspect-ratio: 1; }
-.hero__scene .field-ring { inset: -4%; }
+.hero__scene .live-field { inset: -4%; }
 .hero__scene img { position: absolute; left: 4.5%; top: 10%; width: 92%; height: auto; animation: rise 900ms var(--ease-enter); }
 
 .landing__section { padding-top: clamp(3.5rem, 8vh, 6.5rem); }

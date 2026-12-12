@@ -41,7 +41,7 @@ export default function MainPage({ mode }: { mode: AppMode }) {
         </div>
         <div className="hero__card hero__visual">
           <div className="hero__scene">
-            <EnergyField interactive />
+            <EnergyField live />
             <img src={building} alt={t("main.imageAlt")} width={1290} height={1110} fetchPriority="high" />
           </div>
         </div>

@@ -2,7 +2,11 @@
 
 > Updated by Developer 2 after each work session.
 
-> ⏸ **Development paused on 2026-12-12.** Continue from [`FRONTEND_RESUME.md`](FRONTEND_RESUME.md).
+> ▶ **Resumed on 2026-12-12 (evening).** API 0.4.0 sync, Main Page, Demo Page and the motion system are in `4279388`; the "Paused" section below describes the state before that commit.
+>
+> **Living Energy Field (Main Page hero), done:** seven independent colour waves, 18 s breathing, RGB halftone, pointer drift for mouse users. CSS only (`styles/field.css`, `EnergyField live`); Demo keeps the old calm ring. Pauses off-screen, still picture under `prefers-reduced-motion`. Checked in Chromium at 1920, 820 and 390 px: 60 fps at 1920, no console errors. Typecheck, lint, 165/165 tests and build pass (the build was broken by a `::picker(select)` selector, now fixed).
+>
+> Open: at 390 px the header burger overflows the page by about 22 px; `MOTION_DESIGN_REPORT.md` is not written; other pages are not yet reviewed in the new look.
 
 ## Stage plan
 

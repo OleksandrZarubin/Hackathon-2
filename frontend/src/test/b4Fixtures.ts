@@ -1,5 +1,5 @@
 /** Contract-shaped (B3/B4) test fixtures. Test-only: never used by the app. */
-import type { AutonomyForecastResponse, DynamicPlanAction, ForecastMetrics, OptimizationPlanResponse, ResourceAutonomy, StrategyComparisonResponse, StrategyOutcome } from "../types/api";
+import type { AutonomyForecastResponse, DynamicPlanAction, ForecastMetrics, MLModelStatusResponse, OptimizationPlanResponse, ResourceAutonomy, StrategyComparisonResponse, StrategyOutcome } from "../types/api";
 
 export const ra = (hours: number | null, extra: Partial<ResourceAutonomy> = {}): ResourceAutonomy => ({ applicable: true, hours, horizon_exceeded: false, ...extra });
 export const NA: ResourceAutonomy = { applicable: false, hours: null, horizon_exceeded: false };
@@ -74,3 +74,5 @@ export const comparison = (): StrategyComparisonResponse => ({
   forecast_horizon_minutes: 4320,
   outcomes: [outcome("A", [], 12.5), outcome("B", ["gym", "cafeteria"], 3), outcome("C", ["gym"], 0)],
 });
+
+export const mlStatus = (extra: Partial<MLModelStatusResponse> = {}): MLModelStatusResponse => ({ status: "ready", feature_names: ["voltage_v"], threshold: 0.55, score_history: [], ...extra });

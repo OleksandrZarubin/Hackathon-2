@@ -1,7 +1,7 @@
 /**
  * Mock adapter — contract-shaped API backed by the scripted DemoEngine.
  * All data is DEMO data (the UI shows a banner in mock mode).
- * Forecast / optimization / comparison / virtual execution are NOT mocked:
+ * Forecast / optimization / comparison / virtual execution / ML are NOT mocked:
  * they reject with ApiError "unsupported" (capabilities.optimizer = false),
  * so the UI never shows a fabricated forecast.
  */
@@ -43,7 +43,7 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
 
   return {
     mode: "mock",
-    capabilities: { optimizer: false },
+    capabilities: { optimizer: false, ml: false },
 
     health: () => respond("/health", () => ({ status: "ok", version: "mock", ts: new Date(now()).toISOString() })),
 
@@ -90,6 +90,7 @@ export function createMockAdapter({ latencyMs = 0, now = () => Date.now() }: Moc
     resetSimulation: () => respond("/api/v1/simulation/reset", () => (engine.reset(), { reset: true })),
     savePlan: (actions) => respond("/api/v1/simulation/plan/save", () => engine.savePlan(actions)),
     getRuntimeState: () => respond("/api/v1/simulation/runtime-state", () => engine.runtimeState()),
+    getMlStatus: unsupported("/api/v1/simulation/ml/status"),
     getForecast: unsupported("/api/v1/simulation/forecast"),
     getOptimizationPlan: unsupported("/api/v1/simulation/optimization/plan"),
     compareStrategies: unsupported("/api/v1/simulation/compare"),

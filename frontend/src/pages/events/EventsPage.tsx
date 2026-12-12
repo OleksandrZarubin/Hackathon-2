@@ -21,7 +21,7 @@ import type { EventStatus, Severity } from "../../types/api";
 
 type StateFilter = "" | EventStatus;
 type RunScope = "current" | "all";
-const LIMIT = 200;
+const LIMIT = 500;
 
 export default function EventsPage() {
   const { t } = useTranslation();

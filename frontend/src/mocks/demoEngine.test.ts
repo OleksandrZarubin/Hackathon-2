@@ -16,7 +16,6 @@ describe("DemoEngine (scripted mock, not physics)", () => {
     expect(school.status).toBe("ok");
     expect(school.timeseries.length).toBeGreaterThan(0);
     expect(school.timeseries.every((ch) => ch.data.length > 100)).toBe(true);
-    expect(school.anomaly_score).toBeNull();
     expect("mock" in school).toBe(false);
   });
 

@@ -40,9 +40,14 @@ describe("http adapter", () => {
 
   it("reports optimizer capability (backend B3/B4)", () => {
     const api = createHttpAdapter({ baseUrl: "", fetchImpl: vi.fn() });
-    expect(api.capabilities).toEqual({ optimizer: true });
+    expect(api.capabilities).toEqual({ optimizer: true, ml: true });
   });
 
+  it("returns the journal newest first (the backend sends it oldest first)", async () => {
+    const rows = ["2026-12-12T10:00:00Z", "2026-12-12T10:05:00Z"].map((raised_at) => ({ raised_at }));
+    const api = createHttpAdapter({ baseUrl: "", fetchImpl: async () => jsonResponse(rows) });
+    expect((await api.listEvents()).map((e) => e.raised_at)).toEqual([rows[1].raised_at, rows[0].raised_at]);
+  });
 
   it("maps 404, HTTP errors and network failures to ApiError kinds", async () => {
     const notFound = createHttpAdapter({ baseUrl: "", fetchImpl: async () => new Response("", { status: 404 }) });
@@ -66,7 +71,7 @@ describe("http adapter", () => {
   });
 
   it("calls the B3/B4 endpoints with contract paths and bodies", async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    const fetchImpl = vi.fn(async () => jsonResponse([]));
     const api = createHttpAdapter({ baseUrl: "", fetchImpl });
     await api.listScenarios();
     await api.pauseSimulation();
@@ -80,6 +85,7 @@ describe("http adapter", () => {
     await api.savePlan([]);
     await api.listEvents({ simulation_run_id: "run-1", status: "active" });
     await api.acknowledgeEvent("e/1");
+    await api.getMlStatus(120);
     const calls = fetchImpl.mock.calls.map((c) => {
       const [url, init] = c as unknown as [string, RequestInit];
       return `${init.method} ${url}${init.body ? ` ${String(init.body)}` : ""}`;
@@ -97,6 +103,7 @@ describe("http adapter", () => {
       "POST /api/v1/simulation/plan/save []",
       "GET /api/v1/events?simulation_run_id=run-1&status=active",
       "POST /api/v1/events/e%2F1/acknowledge",
+      "GET /api/v1/simulation/ml/status?history_limit=120",
     ]);
   });
 

@@ -1,7 +1,8 @@
 /**
- * HTTP adapter — talks to the FastAPI backend described in contracts/openapi.json (0.3.1).
+ * HTTP adapter — talks to the FastAPI backend described in contracts/openapi.json (0.4.0).
  */
 import { buildQuery, type ApiAdapter } from "../adapter";
+import type { EventJournalEntry } from "../../types/api";
 import { ApiError } from "../errors";
 
 export interface HttpAdapterOptions {
@@ -53,7 +54,7 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, slowTimeoutMs =
 
   return {
     mode: "http",
-    capabilities: { optimizer: true },
+    capabilities: { optimizer: true, ml: true },
     health: () => get("/health"),
 
     listObjects: () => get("/api/v1/objects"),
@@ -62,8 +63,13 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, slowTimeoutMs =
       get(`/api/v1/objects/${enc(id)}/timeseries${buildQuery({ resource: q.resource, since: q.since, limit: q.limit })}`),
     getObjectAlerts: (id) => get(`/api/v1/objects/${enc(id)}/alerts`),
 
-    listEvents: (q = {}) =>
-      get(`/api/v1/events${buildQuery({ object_id: q.object_id, simulation_run_id: q.simulation_run_id, status: q.status, severity: q.severity, limit: q.limit, offset: q.offset })}`),
+    // The backend returns the journal oldest first (backend/app/journal.py); the UI needs the newest on top.
+    listEvents: async (q = {}) => {
+      const list = await get<EventJournalEntry[]>(
+        `/api/v1/events${buildQuery({ object_id: q.object_id, simulation_run_id: q.simulation_run_id, status: q.status, severity: q.severity, limit: q.limit, offset: q.offset })}`,
+      );
+      return list.sort((a, b) => b.raised_at.localeCompare(a.raised_at));
+    },
     acknowledgeEvent: (id) => post(`/api/v1/events/${enc(id)}/acknowledge`),
 
     listScenarios: () => get(`${sim}/scenarios`),
@@ -77,6 +83,7 @@ export function createHttpAdapter({ baseUrl, timeoutMs = 10_000, slowTimeoutMs =
     resetSimulation: () => post(`${sim}/reset`),
 
     getRuntimeState: () => get(`${sim}/runtime-state`),
+    getMlStatus: (historyLimit) => get(`${sim}/ml/status${buildQuery({ history_limit: historyLimit })}`),
     getForecast: (horizon) => get(`${sim}/forecast${buildQuery({ horizon_minutes: horizon })}`, slowTimeoutMs),
     getOptimizationPlan: (q) => get(`${sim}/optimization/plan${buildQuery({ target_horizon_minutes: q.target_horizon_minutes, forecast_horizon_minutes: q.forecast_horizon_minutes })}`, slowTimeoutMs),
     compareStrategies: (q) => get(`${sim}/compare${buildQuery({ target_horizon_minutes: q.target_horizon_minutes, forecast_horizon_minutes: q.forecast_horizon_minutes })}`, slowTimeoutMs),

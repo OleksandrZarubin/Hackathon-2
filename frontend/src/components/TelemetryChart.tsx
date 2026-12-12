@@ -12,7 +12,7 @@
  */
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatClock, formatNumber, formatQuantity, formatSimTime, unitLabel } from "../domain/format";
 import { channelKey, isTelemetryKey, type ChartSection } from "../domain/quantities";
 import { useSeriesColors } from "../hooks/useSeriesColors";
@@ -22,6 +22,10 @@ interface Props {
   title: string;
   section: ChartSection;
   height?: number;
+  /** Without the card frame, when the chart already sits in a card. */
+  bare?: boolean;
+  /** Simulation minutes to mark (alerts). */
+  markers?: readonly number[];
 }
 
 /** `m` = simulation minute (x), `ts` = virtual instant (UNIX s). */
@@ -29,7 +33,7 @@ type Row = { m: number; ts: number } & Record<string, number>;
 
 const TABLE_ROWS = 12;
 
-export default function TelemetryChart({ title, section, height = 220 }: Props) {
+export default function TelemetryChart({ title, section, height = 220, bare, markers = [] }: Props) {
   const { t } = useTranslation();
   const { lang } = useLocalized();
   const colors = useSeriesColors();
@@ -74,7 +78,7 @@ export default function TelemetryChart({ title, section, height = 220 }: Props) 
   }
 
   return (
-    <figure className="chart" aria-label={title}>
+    <figure className={`chart ${bare ? "chart--bare" : ""}`} aria-label={title}>
       <figcaption className="chart__title">
         {title} <span className="muted small">({unit})</span>
       </figcaption>
@@ -97,6 +101,9 @@ export default function TelemetryChart({ title, section, height = 220 }: Props) 
               formatter={(v) => fmtValue(Number(v))}
               contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
             />
+            {markers.map((m) => (
+              <ReferenceLine key={m} x={m} stroke={colors.axis} strokeDasharray="3 4" />
+            ))}
             {series.length >= 2 && <Legend wrapperStyle={{ fontSize: 12, color: colors.text }} />}
             {series.map((s) => (
               <Line
@@ -106,7 +113,8 @@ export default function TelemetryChart({ title, section, height = 220 }: Props) 
                 type="monotone"
                 stroke={colors.series[s.slot % colors.series.length]}
                 strokeWidth={2}
-                dot={false}
+                // Only the newest sample has a dot; CSS glides it to the next one.
+                dot={({ key, cx, cy, index, stroke }) => (index === rows.length - 1 && cy != null ? <circle key={key} className="lead-dot" cx={cx} cy={cy} r={4} fill={stroke} stroke={colors.surface} strokeWidth={2} /> : <g key={key} />)}
                 activeDot={{ r: 4 }}
                 connectNulls
                 isAnimationActive={false}

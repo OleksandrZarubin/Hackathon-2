@@ -1,0 +1,76 @@
+/* Living Energy Field. The parent decides size and position. */
+.field-ring { position: absolute; inset: 0; pointer-events: none; isolation: isolate; --px: 0; --py: 0; animation: breathe var(--duration-ambient) ease-in-out infinite; }
+.field-ring i { position: absolute; display: block; }
+.field-ring__layer { inset: 6%; will-change: transform; background: radial-gradient(closest-side, transparent 52%, color-mix(in srgb, var(--c) 55%, transparent) 64%, var(--c) 74%, color-mix(in srgb, var(--c) 55%, transparent) 85%, transparent 98%); }
+.field-ring__layer--violet { --c: #a59dfb; left: 0; right: 12%; translate: calc(var(--px) * 10px) calc(var(--py) * 8px); animation: drift-a 17s ease-in-out infinite; }
+.field-ring__layer--green { --c: #93f5c1; inset: 8%; translate: calc(var(--px) * 5px) calc(var(--py) * 5px); animation: drift-b 20s ease-in-out infinite; }
+.field-ring__layer--red { --c: #fd9d96; left: 12%; right: 0; translate: calc(var(--px) * -8px) calc(var(--py) * -6px); animation: drift-c 19s ease-in-out infinite; }
+.field-ring__spot { width: 34%; height: 34%; mix-blend-mode: multiply; background: radial-gradient(closest-side, var(--c), transparent); opacity: 0.35; }
+.field-ring__spot--cyan { --c: #b5ecff; left: 6%; top: 52%; animation: orbit-a 23s ease-in-out infinite; }
+.field-ring__spot--pink { --c: #ffc7ea; right: 8%; top: 58%; animation: orbit-b 26s ease-in-out infinite; }
+.field-ring__spot--yellow { --c: #fff0b0; right: 24%; top: 6%; animation: orbit-a 29s ease-in-out infinite reverse; }
+/* White dots: invisible on white, so the texture shows only on the colour. */
+.field-ring__dots { inset: 0; background: radial-gradient(circle, rgb(255 255 255 / 0.8) 0.9px, transparent 1.4px) 0 0 / 4px 4px; animation: halftone 24s linear infinite; }
+
+@keyframes breathe { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: 0.78; scale: 1.018; } }
+@keyframes drift-a { 0%, 100% { transform: none; } 30% { transform: translate(1.6%, -1.4%) rotate(14deg) scale(1.02, 0.97); } 65% { transform: translate(-1.2%, 1.8%) rotate(-8deg) scale(0.98, 1.02); } }
+@keyframes drift-b { 0%, 100% { transform: none; } 40% { transform: translate(-1.4%, 1.2%) rotate(-12deg) scale(0.97, 1.02); } 70% { transform: translate(1%, -1.6%) rotate(10deg) scale(1.02, 0.99); } }
+@keyframes drift-c { 0%, 100% { transform: none; } 25% { transform: translate(-1.8%, 1%) rotate(10deg) scale(1.01, 0.97); } 60% { transform: translate(1.2%, -1.2%) rotate(-14deg) scale(0.98, 1.02); } }
+@keyframes orbit-a { 0%, 100% { transform: none; } 33% { transform: translate(24%, 48%) scale(1.2); } 66% { transform: translate(-8%, -40%) scale(0.9); } }
+@keyframes orbit-b { 0%, 100% { transform: none; } 35% { transform: translate(-30%, 40%) scale(0.9); } 70% { transform: translate(6%, -52%) scale(1.25); } }
+@keyframes halftone { to { transform: translate(8px, 8px); } }
+
+/* Infrastructure scheme (Demo). The stage is 1860 × 980 units, see InfrastructureScene. */
+.scene { position: relative; overflow: hidden; }
+.scene__stage { position: relative; aspect-ratio: 1860 / 980; width: 100%; max-width: 70rem; margin: 0 auto; }
+.scene__field { position: absolute; left: 19.7%; top: -8.9%; width: 61.8%; aspect-ratio: 1; transition: opacity 1s var(--ease-standard), filter 1s var(--ease-standard); }
+.scene--blackout .scene__field { filter: saturate(0.55); opacity: 0.6; }
+.scene--critical .scene__field { opacity: 0.7; }
+.scene svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.scene__zone { fill: transparent; stroke: none; transition: fill var(--duration-slow) var(--ease-standard); }
+.scene__zone--normal.is-flowing { fill: rgb(114 253 211 / 0.28); }
+.scene__zone--warning { fill: rgb(245 170 60 / 0.38); }
+.scene__zone--critical, .scene__zone--offline { fill: rgb(220 38 38 / 0.28); }
+.scene__zone.is-picked { stroke: var(--text); stroke-width: 3; }
+.scene__window { fill: #ffd27a; opacity: 0; transition: opacity 0.9s var(--ease-standard); }
+.scene__window.is-lit { opacity: 0.62; }
+
+.flow { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.flow--base { stroke: var(--line); stroke-width: 3; }
+.flow--off { stroke-dasharray: 3 12; }
+.flow--run { stroke: var(--flow-color, #14b98a); stroke-width: 7; stroke-dasharray: 2 24; opacity: 0; transition: opacity var(--duration-slow) var(--ease-standard); animation: flow 1.5s linear infinite; }
+.flow--run.is-on { opacity: 1; }
+.flow--run:not(.is-on) { animation: none; }
+.flow--1 { animation-duration: 2.4s; stroke-width: 6; }
+.flow--3 { animation-duration: 0.9s; stroke-width: 9; }
+.flow--out { animation-direction: reverse; }
+@keyframes flow { from { stroke-dashoffset: 52; } to { stroke-dashoffset: 0; } }
+
+.infra-node { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -50%; display: grid; grid-template-columns: 100%; justify-items: start; gap: 2px; width: 11.5rem; max-width: 17%; min-height: 0; padding: 0.5rem 0.7rem; border-radius: 0.9rem; text-align: left; line-height: 1.25; background: var(--surface); }
+.infra-node__name { font-size: 0.8rem; color: var(--text-muted); }
+.infra-node__value { font-weight: 600; }
+.infra-node__state { font-size: 0.78rem; font-weight: 600; }
+.infra-node--normal .infra-node__state { color: var(--status-ok); }
+.infra-node--warning { border-color: var(--status-degraded); }
+.infra-node--warning .infra-node__state { color: var(--status-degraded); }
+.infra-node--critical, .infra-node--offline { border-color: var(--status-critical); }
+.infra-node--critical .infra-node__state, .infra-node--offline .infra-node__state { color: var(--status-critical); }
+.infra-node--idle .infra-node__state, .infra-node--unknown .infra-node__state { color: var(--text-muted); }
+.infra-node[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--brand-mint); }
+.infra-node__fill { justify-self: stretch; height: 5px; margin-top: 2px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.infra-node__fill > i { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; transform: scaleX(var(--v)); transition: transform var(--duration-slow) var(--ease-standard); }
+
+/* Narrow screens: the scheme keeps its size, the nodes go to a grid below it. */
+@media (max-width: 1180px) {
+  .scene__stage { aspect-ratio: auto; }
+  .scene__picture { position: relative; aspect-ratio: 1100 / 980; width: 100%; max-width: 34rem; margin: 0 auto; overflow: hidden; }
+  .scene__picture > .scene__wide { position: absolute; width: 169%; left: -34.5%; top: 0; aspect-ratio: 1860 / 980; }
+  .scene__nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--space-2); }
+  .infra-node { position: static; translate: none; width: auto; max-width: none; }
+  .flow--link { display: none; }
+}
+@media (min-width: 1181px) {
+  .scene__picture, .scene__wide, .scene__nodes { position: absolute; inset: 0; }
+  .scene__nodes { pointer-events: none; }
+  .infra-node { pointer-events: auto; }
+}

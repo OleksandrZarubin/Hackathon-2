@@ -331,7 +331,6 @@
         "overdue": true
       }
     ],
-    "anomaly_score": null,
     "mock": {
       "grid_resource": "grid-ac",
       "grid_dependent_equipment": [
@@ -707,7 +706,6 @@
         "overdue": false
       }
     ],
-    "anomaly_score": null,
     "mock": {
       "grid_resource": "grid-ac",
       "grid_dependent_equipment": [
@@ -860,7 +858,6 @@
       }
     ],
     "maintenance": [],
-    "anomaly_score": null,
     "mock": {
       "grid_resource": null,
       "grid_dependent_equipment": [],
@@ -1037,7 +1034,6 @@
         "overdue": false
       }
     ],
-    "anomaly_score": null,
     "mock": {
       "grid_resource": "grid-ac",
       "grid_dependent_equipment": [

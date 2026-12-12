@@ -2,7 +2,7 @@
  * Object Analytics — one object in depth: resources, telemetry charts,
  * consumers (runtime state of the active run), equipment, maintenance,
  * alerts, forecast & optimization (backend B3/B4, see OptimizerSection) and
- * the ML anomaly score slot.
+ * the Isolation Forest panel (advisory).
  *
  * Telemetry: GET /objects/{id}/timeseries (B2: real history of the active
  * run; empty for other objects), falling back to detail.timeseries.
@@ -20,7 +20,7 @@ import ConsumersTable from "../../components/ConsumersTable";
 import DataFreshness from "../../components/DataFreshness";
 import ObjectSelector from "../../components/ObjectSelector";
 import LiveStateNote from "../../components/LiveStateNote";
-import AnomalyPanel from "../../components/AnomalyPanel";
+import { LiveAnomalyPanel } from "../../components/AnomalyPanel";
 import QueryState from "../../components/QueryState";
 import ResourceCard from "../../components/ResourceCard";
 import StatusBadge from "../../components/StatusBadge";
@@ -36,7 +36,7 @@ import type { ConsumerState, ObjectDetail, RuntimeStateResponse, TimeSeriesChann
 import OptimizerSection from "./OptimizerSection";
 
 /** Sections that are always shown (as "unavailable" when the object has no such data). */
-const REQUIRED_SECTIONS: ChartGroup[] = CHART_GROUPS.filter((g) => g !== "connectivity");
+const REQUIRED_SECTIONS: ChartGroup[] = CHART_GROUPS.filter((g) => g !== "connectivity" && g !== "anomaly");
 /** Backend max is 1000 samples; 480 covers the 8 h extended-outage scenario at 1-minute steps. */
 const TIMESERIES_LIMIT = 480;
 /** Runtime consumers (contract) in the shape of the consumers table; demands are not part of runtime state. */
@@ -256,7 +256,7 @@ function ObjectAnalytics({ detail, channels, seriesLoading, seriesError, active,
       <OptimizerSection key={detail.id} objectId={detail.id} active={active} runtime={runtime} />
 
       <div className="card-grid card-grid--wide">
-        <AnomalyPanel score={detail.anomaly_score} />
+        <LiveAnomalyPanel scope={detail.id} />
       </div>
     </>
   );

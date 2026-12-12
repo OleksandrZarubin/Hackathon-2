@@ -14,13 +14,12 @@ export interface AppRoute {
   Component: LazyExoticComponent<ComponentType>;
   /** Extra paths rendering the same screen. */
   aliases?: string[];
-  end?: boolean;
   /** Hidden in public mode (see appMode.ts — UI only, not access control). */
   operatorOnly?: boolean;
 }
 
 export const NAV_ROUTES: AppRoute[] = [
-  { path: "/", navTo: "/", navKey: "resident", end: true, Component: lazy(() => import("../pages/resident/ResidentPage")) },
+  { path: "/status", navTo: "/status", navKey: "resident", Component: lazy(() => import("../pages/resident/ResidentPage")) },
   { path: "/dispatcher", navTo: "/dispatcher", navKey: "dispatcher", Component: lazy(() => import("../pages/dispatcher/DispatcherPage")) },
   {
     path: "/analytics",

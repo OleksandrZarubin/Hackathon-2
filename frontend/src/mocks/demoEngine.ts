@@ -124,7 +124,6 @@ export class DemoEngine {
       consumers: o.consumers,
       equipment: o.equipment,
       maintenance: o.base.maintenance ?? [],
-      anomaly_score: null, // no ML in the mock — never fabricate a score
     });
   }
 

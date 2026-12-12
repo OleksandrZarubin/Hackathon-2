@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { action, BEYOND, comparison, forecast, metrics, plan } from "./test/b4Fixtures";
+import { action, BEYOND, comparison, forecast, metrics, mlStatus, plan } from "./test/b4Fixtures";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -30,7 +30,7 @@ describe("app shell", () => {
   });
 
   it("shows navigation, mock banner and data-source badge", async () => {
-    renderAt("/");
+    renderAt("/status");
     const nav = screen.getByRole("navigation");
     for (const label of ["Статус громади", "Диспетчер", "Аналітика", "Журнал подій", "Демо-панель"]) {
       expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("Resident Dashboard", () => {
   beforeEach(() => setApiAdapter(createMockAdapter()));
 
   it("shows the selected object's energy reserve, autonomy and services", async () => {
-    renderAt("/?object=school-a1");
+    renderAt("/status?object=school-a1");
     expect(await screen.findByRole("heading", { level: 2, name: "Школа А1 — Шевченківський район" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Запас енергії" })).toHaveTextContent("85%");
     expect(screen.getByText("Прогноз автономності")).toBeInTheDocument();
@@ -87,14 +87,14 @@ describe("Resident Dashboard", () => {
   });
 
   it("hides missing equipment and marks missing storage as not applicable", async () => {
-    renderAt("/?object=shelter-c3");
+    renderAt("/status?object=shelter-c3");
     await screen.findByRole("heading", { level: 2, name: "Укриття громади В3" });
     expect(screen.queryByRole("article", { name: "Ліфт" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("article", { name: "Запас енергії" })).getByText("Не передбачено")).toBeInTheDocument();
   });
 
   it("switches object via the selector and remembers it", async () => {
-    renderAt("/?object=school-a1");
+    renderAt("/status?object=school-a1");
     await screen.findByRole("heading", { level: 2, name: "Школа А1 — Шевченківський район" });
     await userEvent.selectOptions(screen.getByLabelText("Об'єкт"), "hospital-b2");
     expect(await screen.findByRole("heading", { level: 2, name: "Міська лікарня Б2" })).toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("Dispatcher Dashboard", () => {
 });
 
 describe("resilience: every page under backend failure", () => {
-  const PAGES = ["/", "/dispatcher", "/analytics", "/analytics/school-a1", "/events", "/demo"];
+  const PAGES = ["/status", "/dispatcher", "/analytics", "/analytics/school-a1", "/events", "/demo"];
   const failing = (status: number | "offline") =>
     createHttpAdapter({
       baseUrl: "",
@@ -188,7 +188,7 @@ describe("Object Analytics", () => {
     }
     expect(screen.getByRole("cell", { name: "Системи безпеки життя" })).toBeInTheDocument();
     expect(screen.getAllByText("Ніколи").length).toBeGreaterThan(0);
-    expect(screen.getByRole("region", { name: "ML-оцінка аномалій (Isolation Forest)" })).toHaveTextContent("Недоступно");
+    expect(await screen.findByText(/Результати ML надходять лише з бекенду|лише від бекенду|лише з бекенд/)).toBeInTheDocument();
     // The mock never fabricates forecasts or plans.
     expect(screen.getByRole("region", { name: "План оптимізації" })).toHaveTextContent("Недоступно для демонстраційних даних");
     expect(screen.getByRole("region", { name: "Обмежувальний ресурс" })).toHaveTextContent("Недоступно для демонстраційних даних");
@@ -206,7 +206,7 @@ describe("Object Analytics", () => {
     const contractOnly: ApiAdapter = {
       ...base,
       getObject: async (id) => {
-        const { consumers: _c, equipment: _e, maintenance: _m, anomaly_score: _a, ...rest } = await base.getObject(id);
+        const { consumers: _c, equipment: _e, maintenance: _m, ...rest } = await base.getObject(id);
         return rest;
       },
     };
@@ -265,7 +265,7 @@ describe("Demo Control Panel", () => {
     await waitFor(() => expect(start).toBeEnabled());
     expect(screen.getByRole("button", { name: "Крок" })).toBeDisabled();
     // Scenario list comes from GET /simulation/scenarios.
-    await userEvent.selectOptions(screen.getByLabelText("Сценарій"), "prolonged-outage");
+    await userEvent.click(screen.getByRole("radio", { name: "prolonged-outage" }));
     await userEvent.click(start);
     expect(b4.posts.find((p) => p.path === "/api/v1/simulation/start")?.body).toEqual({ object_id: "school-a1", scenario_id: "prolonged-outage", speed_factor: 60 });
     expect(b4.posts.map((p) => p.path)).toContain("/api/v1/simulation/resume");
@@ -282,10 +282,66 @@ describe("Demo Control Panel", () => {
   });
 });
 
+describe("Main page", () => {
+  beforeEach(() => setApiAdapter(createMockAdapter()));
+
+  it("leads to the working demo and makes no API-backed claims", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(/smart energy coordinator/i);
+    expect(screen.queryByTestId("api-mode")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: /Запустити програму/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Простір симуляції" })).toBeInTheDocument();
+  });
+
+  it("public mode has no Demo, so the entry leads to the status board", async () => {
+    renderAt("/", "public");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("link", { name: /Запустити програму|^Демо/ })).not.toBeInTheDocument();
+    for (const a of screen.getAllByRole("link", { name: /^Статус громади/ })) expect(a).toHaveAttribute("href", "/status");
+  });
+
+  it("burger menu opens and closes with Escape", async () => {
+    renderAt("/");
+    await userEvent.click(screen.getByRole("button", { name: "Відкрити меню" }));
+    expect(screen.getByRole("button", { name: "Закрити меню" })).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Відкрити меню" })).toHaveAttribute("aria-expanded", "false");
+    await screen.findByRole("heading", { level: 1 });
+  });
+});
+
+describe("Demo workspace with a live run", () => {
+  it("shows blackout, flows, forecast and the ML score from the backend only", async () => {
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: fakeBackend({ running: true }).fetch }));
+    const { container } = renderAt("/demo");
+    // grid.outage is an active alert of this run.
+    expect(await screen.findByText("Мережі немає, працюють власні джерела")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Мережа.*Офлайн/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Сонячні панелі|Акумулятор/ })).toBeInTheDocument());
+    expect(container.querySelector(".scene--blackout")).not.toBeNull();
+    expect(await screen.findByText("Першим закінчиться: Електроживлення")).toBeInTheDocument();
+    expect(await screen.findByText("Незвичні показання")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Журнал подій" })).getByText("Відключення зовнішньої мережі")).toBeInTheDocument();
+  });
+
+  it("computes the plan on click and confirming only journals it", async () => {
+    const b = fakeBackend({ running: true });
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: b.fetch }));
+    renderAt("/demo");
+    await userEvent.click(await screen.findByRole("button", { name: "Обчислити план" }));
+    expect(await screen.findByText(/Відключити Спортзал/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Підтвердити план" }));
+    expect(await screen.findByText(/План збережено в журналі/)).toBeInTheDocument();
+    expect(b.posts.map((p) => p.path)).toEqual(["/api/v1/simulation/plan/save"]);
+    await userEvent.click(screen.getByRole("button", { name: "Порівняти стратегії" }));
+    expect(await screen.findByText("C · Оптимізатор SEAC")).toBeInTheDocument();
+  });
+});
+
 describe("Real backend shapes (HTTP adapter against a fake B3/B4 server)", () => {
   it("Resident handles autonomy_hours=null and reads indoor temperature from telemetry", async () => {
     setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: fakeBackend({ running: true }).fetch }));
-    renderAt("/?object=school-a1");
+    renderAt("/status?object=school-a1");
     expect(await screen.findByRole("heading", { level: 2, name: "Школа А1" })).toBeInTheDocument();
     expect(await screen.findByText(/Прогнозу немає/)).toBeInTheDocument();
     expect(await screen.findByText("19,5 °C")).toBeInTheDocument();
@@ -483,6 +539,7 @@ function fakeBackend({ running = false }: { running?: boolean } = {}) {
     if (path === "/api/v1/simulation/optimization/plan") {
       return active() ?? json(plan({ actions: [action("gym", { priority: "deferrable" }), action("cafeteria", { action: "restore", reason_code: "optimizer.no_shed_needed", estimated_power_saving_kw: 0 })] }));
     }
+    if (path === "/api/v1/simulation/ml/status") return json(mlStatus(state.scenario_id ? { active_object_compatible: true, current_score: 0.61, current_is_anomaly: true, score_history: [{ ts_minute: 29, score: 0.41, is_anomaly: false }, { ts_minute: 30, score: 0.61, is_anomaly: true }] } : {}));
     if (path === "/api/v1/simulation/compare") return active() ?? json(comparison());
     return json({ detail: "Not Found" }, 404);
   };

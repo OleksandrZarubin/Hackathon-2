@@ -306,7 +306,7 @@ export function StrategyComparisonPanel({ state, actions }: { state: PanelState<
  * writes the plan to the journal; it changes neither the simulation nor
  * any equipment.
  */
-export function PlanConfirmation({ plan }: { plan?: OptimizationPlanResponse | null }) {
+export function PlanConfirmation({ plan, bare }: { plan?: OptimizationPlanResponse | null; bare?: boolean }) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ busy: boolean; saved: SavedPlan | null; error: unknown }>({ busy: false, saved: null, error: null });
   const actions = plan ? safePlan(plan.actions).actions : [];
@@ -321,15 +321,15 @@ export function PlanConfirmation({ plan }: { plan?: OptimizationPlanResponse | n
   };
 
   return (
-    <section className="card" aria-label={t("optimizer.confirmation")}>
-      <h3 className="card__title">{t("optimizer.confirmation")}</h3>
+    <section className={bare ? undefined : "card"} aria-label={t("optimizer.confirmation")}>
+      {!bare && <h3 className="card__title">{t("optimizer.confirmation")}</h3>}
       <p className="muted small">{t("optimizer.journalOnly")}</p>
       <button type="button" className="button--primary" disabled={actions.length === 0 || state.busy} aria-busy={state.busy} onClick={() => void confirm()}>
         {state.busy ? t("optimizer.confirming") : t("optimizer.confirm")}
       </button>
-      {actions.length === 0 && <p className="muted small">{t("optimizer.noPlanYet")}</p>}
+      {!bare && actions.length === 0 && <p className="muted small">{t("optimizer.noPlanYet")}</p>}
       {state.saved && (
-        <p className="small" role="status">
+        <p className="small is-new" role="status">
           {t("optimizer.confirmed", { id: state.saved.plan_id })}
         </p>
       )}

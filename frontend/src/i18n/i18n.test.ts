@@ -63,11 +63,12 @@ describe("dynamic keys (t(`group.${value}`)) cover every enum value in both lang
     resourceKind: ["electricity", "water", "heat", "fuel", "connectivity", "generic"],
     equipmentType: ["solar_array", "battery", "grid_connection", "generator", "pump", "storage_tank", "heat_source", "elevator", "lighting", "network_link", "load", "custom"],
     "demo.action": ["start", "resume", "pause", "stop", "step", "reset", "speed", "demo"],
-    // Every code the backend's event_messages.py can emit (API 0.3.1).
+    // Every code the backend's event_messages.py can emit (API 0.4.0).
     eventCode: [
       "grid.outage", "grid.voltage_sag", "water.supply_loss", "water.low_reserve", "water.pump_offline",
       "generator.failure", "generator.stalled", "fault.unimplemented_type", "battery.low_reserve", "battery.depleted",
       "infrastructure.elevator_offline", "fuel.critically_low", "power.critical_consumer_unserved", "plan.confirmed",
+      "anomaly.voltage_sag", "anomaly.voltage_surge", "anomaly.load_abnormal", "anomaly.battery_soc_low", "anomaly.battery_overheat", "anomaly.water_level_low", "anomaly.fuel_level_low", "anomaly.indoor_temp_out_of_range", "anomaly.sensor_out_of_range", "anomaly.resource_critical_reserve", "anomaly.ml_detected",
     ],
   };
   for (const [group, values] of Object.entries(groups)) {

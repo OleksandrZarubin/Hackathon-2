@@ -11,7 +11,7 @@
 import type { TimeSeriesChannel } from "../types/api";
 
 /** Chart sections on the analytics page, in display order. */
-export const CHART_GROUPS = ["consumption", "supply", "battery", "batteryTemp", "water", "fuel", "temperature", "voltage", "current", "connectivity"] as const;
+export const CHART_GROUPS = ["consumption", "supply", "battery", "batteryTemp", "water", "fuel", "temperature", "voltage", "current", "connectivity", "anomaly"] as const;
 export type ChartGroup = (typeof CHART_GROUPS)[number] | "other";
 
 /** Known telemetry keys → chart section. Labels live under `telemetry.<key>` in i18n. */
@@ -20,6 +20,7 @@ export const TELEMETRY_KEYS = {
   served_power_kw: "consumption",
   grid_power_kw: "supply",
   solar_power_kw: "supply",
+  generator_power_kw: "supply",
   battery_power_kw: "supply",
   battery_soc_percent: "battery",
   battery_temperature_c: "batteryTemp",
@@ -29,6 +30,8 @@ export const TELEMETRY_KEYS = {
   outdoor_temperature_c: "temperature",
   voltage_v: "voltage",
   current_a: "current",
+  // Only present once the backend has a trained model.
+  ml_anomaly_score: "anomaly",
   // Mock-only extras (objects without a backend equivalent yet).
   connectivity_throughput_mbps: "connectivity",
   connectivity_availability_percent: "connectivity",

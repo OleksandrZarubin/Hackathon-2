@@ -12,6 +12,7 @@ import type {
   EventJournalEntry,
   EventStatus,
   HealthResponse,
+  MLModelStatusResponse,
   ObjectDetail,
   ObjectSummary,
   OptimizationPlanResponse,
@@ -68,6 +69,8 @@ export interface ApiCapabilities {
    * fabricates forecasts.
    */
   optimizer: boolean;
+  /** Isolation Forest status and scores (contract 0.4.0). False for the mock: no invented ML results. */
+  ml: boolean;
 }
 
 export type DemoIncident = "grid_outage" | "connectivity_loss" | "water_supply_loss";
@@ -93,6 +96,7 @@ export interface ApiAdapter {
   getTimeseries(id: string, query?: TimeseriesQuery): Promise<TimeSeriesChannel[]>;
   getObjectAlerts(id: string): Promise<AlertItem[]>;
 
+  /** Newest first, whatever order the source uses. */
   listEvents(query?: EventsQuery): Promise<EventJournalEntry[]>;
   /** Operator action active → acknowledged; never resolves (404 if unknown or resolved). */
   acknowledgeEvent(id: string): Promise<EventJournalEntry>;
@@ -111,6 +115,8 @@ export interface ApiAdapter {
 
   /** Active run only (409 otherwise). */
   getRuntimeState(): Promise<RuntimeStateResponse>;
+  /** Isolation Forest status, current score and history; never 404s. Read-only, advisory. */
+  getMlStatus(historyLimit?: number): Promise<MLModelStatusResponse>;
   getForecast(horizonMinutes?: number): Promise<AutonomyForecastResponse>;
   /** Slow (seconds): call on demand, never poll. */
   getOptimizationPlan(query: PlanQuery): Promise<OptimizationPlanResponse>;

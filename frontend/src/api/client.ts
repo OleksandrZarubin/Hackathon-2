@@ -129,6 +129,7 @@ export const api = {
   resetSimulation: async () => (await adapter()).resetSimulation(),
 
   getRuntimeState: () => read("runtime-state", (a) => a.getRuntimeState()),
+  getMlStatus: (historyLimit?: number) => read(`ml:${historyLimit ?? ""}`, (a) => a.getMlStatus(historyLimit)),
   getForecast: (horizonMinutes?: number) => read(`forecast:${horizonMinutes ?? ""}`, (a) => a.getForecast(horizonMinutes)),
   // Slow, on-demand computations: shared while in flight, never polled.
   getOptimizationPlan: (query: PlanQuery) => read(`plan:${JSON.stringify(query)}`, (a) => a.getOptimizationPlan(query)),

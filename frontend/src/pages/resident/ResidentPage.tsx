@@ -44,7 +44,7 @@ export default function ResidentPage() {
   const active = !!selectedId && !!sim.data?.scenario_id && sim.data.object_id === selectedId;
   // Recent events: this run's when the object is live, otherwise its history.
   const runId = active ? (sim.data?.simulation_run_id ?? undefined) : undefined;
-  const events = useApiQuery(() => api.listEvents({ object_id: selectedId ?? "", simulation_run_id: runId, limit: 50 }), [selectedId, runId], { pollMs: POLL.events, enabled: !!selectedId });
+  const events = useApiQuery(() => api.listEvents({ object_id: selectedId ?? "", simulation_run_id: runId, limit: 500 }), [selectedId, runId], { pollMs: POLL.events, enabled: !!selectedId });
   const runtime = useApiQuery(() => api.getRuntimeState(), [selectedId, active], { pollMs: POLL.live, enabled: active });
   const services = active && runtime.data?.object_id === selectedId ? runtime.data.services : null;
 

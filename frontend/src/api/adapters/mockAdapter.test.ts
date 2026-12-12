@@ -16,7 +16,7 @@ describe("mock adapter", () => {
 
   it("advertises capabilities and demo controls", () => {
     const api = createMockAdapter();
-    expect(api.capabilities).toEqual({ optimizer: false });
+    expect(api.capabilities).toEqual({ optimizer: false, ml: false });
     expect(api.demo).toBeDefined();
   });
 

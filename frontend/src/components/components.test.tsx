@@ -10,7 +10,7 @@ import TelemetryChart from "./TelemetryChart";
 import AnomalyPanel from "./AnomalyPanel";
 import { AcknowledgeButton, EventIcon, EventStatusBadge } from "./EventBits";
 import { OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, StrategyComparisonPanel } from "./OptimizerPanels";
-import { action, comparison, forecast, plan } from "../test/b4Fixtures";
+import { action, comparison, forecast, plan, mlStatus } from "../test/b4Fixtures";
 import userEvent from "@testing-library/user-event";
 import { ErrorState } from "./states";
 import { ApiError } from "../api/errors";
@@ -88,19 +88,27 @@ describe("shared components", () => {
 
   it("AnomalyPanel shows unavailable or loading, and a score only when the backend sends one", () => {
     const { rerender } = render(<AnomalyPanel />);
-    const panel = () => screen.getByRole("region", { name: "ML-оцінка аномалій (Isolation Forest)" });
+    const panel = () => screen.getByRole("region", { name: "ML-детектор аномалій (Isolation Forest)" });
     expect(panel()).toHaveTextContent("Недоступно");
-    expect(panel()).toHaveTextContent(/реалізується на бекенді/);
+    expect(panel()).toHaveTextContent(/коли працюватиме симуляція/);
     rerender(<AnomalyPanel loading />);
-    expect(screen.getByRole("status")).toHaveTextContent("Завантаження оцінки аномалій");
+    expect(screen.getByRole("status")).toHaveTextContent("Завантаження стану моделі");
     // No model / malformed value → unavailable, never a number.
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) {
-      rerender(<AnomalyPanel score={bad} />);
+      rerender(<AnomalyPanel status={mlStatus({ current_score: bad })} />);
       expect(panel()).toHaveTextContent("Недоступно");
     }
+    rerender(<AnomalyPanel status={mlStatus({ status: "not_trained" })} />);
+    expect(panel()).toHaveTextContent(/немає навченої моделі/);
+    rerender(<AnomalyPanel status={mlStatus({ active_object_compatible: false })} />);
+    expect(panel()).toHaveTextContent(/не навчена для об'єкта/);
+    rerender(<AnomalyPanel unsupported />);
+    expect(panel()).toHaveTextContent(/лише з бекенду/);
     rerender(<AnomalyPanel error={new ApiError("http", "/x", 500)} />);
     expect(panel()).toHaveTextContent("Помилка сервера (500).");
-    rerender(<AnomalyPanel score={0.734} />);
+    rerender(<AnomalyPanel status={mlStatus({ current_score: 0.734, current_is_anomaly: true })} />);
+    expect(panel()).toHaveTextContent("Незвичні показання");
+    expect(panel()).toHaveTextContent("Поріг: 0,55");
     expect(panel()).toHaveTextContent("0,73");
     expect(panel()).toHaveTextContent("Лише дорадча");
   });

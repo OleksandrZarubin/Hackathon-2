@@ -6,7 +6,7 @@ export default function NotFoundPage() {
   return (
     <section className="page">
       <h1>{t("notFound.title")}</h1>
-      <Link to="/">{t("notFound.back")}</Link>
+      <Link to="/status">{t("notFound.back")}</Link>
     </section>
   );
 }

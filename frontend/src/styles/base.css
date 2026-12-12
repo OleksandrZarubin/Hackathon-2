@@ -1,17 +1,22 @@
 /* Element defaults. */
+@font-face { font-family: Inter; font-weight: 400 500; font-display: swap; src: url("../assets/inter-500.woff2") format("woff2"); }
+@font-face { font-family: Inter; font-weight: 600 700; font-display: swap; src: url("../assets/inter-600.woff2") format("woff2"); }
+@font-face { font-family: Inter; font-weight: 800 900; font-display: swap; src: url("../assets/inter-800.woff2") format("woff2"); }
 *, *::before, *::after { box-sizing: border-box; }
-:root { color-scheme: light dark; font: var(--font-size-base)/1.5 var(--font-sans); color: var(--text); background: var(--bg); }
+:root { color-scheme: light; font: var(--font-size-base)/1.5 var(--font-sans); color: var(--text); background: var(--bg); }
 body { margin: 0; }
 h1, h2, h3 { line-height: 1.2; margin: 0 0 var(--space-2); }
-h1 { font-size: 1.6rem; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
 h2 { font-size: 1.3rem; }
 h3 { font-size: 1.05rem; }
 a { color: var(--accent); }
 code { font-family: var(--font-mono); font-size: 0.875em; }
-button, select, input { font: inherit; color: inherit; }
-button {
-  padding: var(--space-1) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius);
-  background: var(--surface); cursor: pointer;
+button, select, input { padding: var(--space-2) var(--space-3); border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); min-height: 2.5rem; max-width: 100%; }
+input[type="checkbox"], input[type="radio"] { min-height: 0; accent-color: var(--accent); }
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3); border: 1.5px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer;
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .button--primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
@@ -22,3 +27,6 @@ select, input { padding: var(--space-1) var(--space-2); border: 1px solid var(--
 .text-critical { color: var(--status-critical); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .text-warning { color: var(--status-degraded); }
+.button--mint { background: var(--brand-mint); border-color: var(--brand-mint); font-weight: 600; }
+.button--icon { min-height: 2.5rem; width: 2.5rem; padding: 0; border-color: transparent; font-size: 1.4rem; line-height: 1; }
+.num { font-variant-numeric: tabular-nums; }

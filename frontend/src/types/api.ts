@@ -119,8 +119,6 @@ export interface ObjectDetail {
   equipment?: EquipmentState[];
   /** PROPOSED (not in contract): maintenance reminders. */
   maintenance?: MaintenanceItem[];
-  /** PROPOSED (not in contract): advisory ML anomaly score, 0..1 (ADR-003). */
-  anomaly_score?: number | null;
 }
 
 // --- PROPOSED extensions -------------------------------------------------
@@ -385,6 +383,69 @@ export interface SpeedSimulationResponse {
 }
 export interface ResetSimulationResponse {
   reset: boolean;
+}
+
+// --- Isolation Forest (contract 0.4.0, GET /simulation/ml/status) ---------
+
+export interface MLScoreHistoryPoint {
+  ts_minute?: number | null;
+  /** Higher = more anomalous. NOT a probability of failure. */
+  score: number;
+  is_anomaly: boolean;
+}
+
+export interface MLEvaluationMetrics {
+  precision: number;
+  recall: number;
+  f1: number;
+  false_positive_rate: number;
+  confusion_matrix: Record<string, number>;
+  n_normal: number;
+  n_anomalous: number;
+  inference_seconds_per_sample: number;
+  note?: string | null;
+}
+
+export interface MLEvaluationSummary {
+  isolation_forest: MLEvaluationMetrics;
+  isolation_forest_scenario_fault_only: MLEvaluationMetrics;
+  isolation_forest_synthetic_combination_only: MLEvaluationMetrics;
+  rule_based_comparison: MLEvaluationMetrics;
+  target_val_fpr: number;
+  train_seconds: number;
+}
+
+export interface MLTrainingDatasetInfo {
+  object_config: Slug;
+  generator_rng_seed: number;
+  num_normal_runs: number;
+  steps_per_run: number;
+  n_train: number;
+  n_val: number;
+  n_test: number;
+  n_scenario_anomalous: number;
+  n_synthetic_combination_anomalous: number;
+  split_method: string;
+  generation_seconds: number;
+  note: string;
+}
+
+export interface MLModelStatusResponse {
+  /** "not_trained" is a normal state: the rule-based detector keeps running. */
+  status: "ready" | "not_trained";
+  load_error?: string | null;
+  version?: string | null;
+  trained_at?: string | null;
+  feature_names: string[];
+  threshold?: number | null;
+  training_dataset?: MLTrainingDatasetInfo | null;
+  evaluation?: MLEvaluationSummary | null;
+  active_object_id?: Slug | null;
+  /** null when no simulation is active. */
+  active_object_compatible?: boolean | null;
+  current_score?: number | null;
+  current_is_anomaly?: boolean | null;
+  score_history: MLScoreHistoryPoint[];
 }
 
 /** GET /api/v1/simulation/scenarios item (contract: ScenarioSummary). */

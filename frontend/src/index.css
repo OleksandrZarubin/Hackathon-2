@@ -1,9 +1,9 @@
 /*
- * Stylesheet entry. Temporary neutral design (no mockups in design/ yet).
- * To apply the designer's work: replace styles/tokens.css values first;
- * component styles reference tokens only.
+ * Stylesheet entry. Design values: styles/tokens.css; motion: styles/motion.css.
+ * Page styles for Main and Demo are imported by those pages.
  */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
 @import "./styles/layout.css";
 @import "./styles/components.css";
+@import "./styles/motion.css";

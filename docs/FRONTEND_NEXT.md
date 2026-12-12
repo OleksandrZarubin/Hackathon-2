@@ -1,5 +1,7 @@
 # Frontend — Next Session
 
+> ⏸ Superseded for now by [`FRONTEND_RESUME.md`](FRONTEND_RESUME.md): design files and the ML API have arrived.
+
 > Read `CLAUDE.md`, `docs/FRONTEND_STATUS.md` and `frontend/README.md` first. Branch: `feature/frontend`.
 > Presentation: **13 December 2026**. Do not merge into `main`.
 

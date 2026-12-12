@@ -2,6 +2,8 @@
 
 > Updated by Developer 2 after each work session.
 
+> ⏸ **Development paused on 2026-12-12.** Continue from [`FRONTEND_RESUME.md`](FRONTEND_RESUME.md).
+
 ## Stage plan
 
 | Stage | Scope | Status |
@@ -11,10 +13,32 @@
 | F6a | Live API integration with backend B2, optimizer-ready panels | ✅ Done (2026-12-12, `ffb8b3e`) |
 | F6b | Backend B3/B4 contract sync: forecast, optimization plan, strategy comparison, virtual execution, runtime state, auto-advance loop, operator token | ✅ Done (2026-12-12, `be76826`) |
 | F6c | Contract 0.3.1 sync (backend `2c88639`): virtual/real time split, event lifecycle + acknowledge, real alerts, `simulation_run_id`, agreed `speed_factor`; Isolation Forest panel prepared | ✅ Done (2026-12-12, `879c9e6`) |
-| F6d | **Stabilization while backend does B5/B6**: page resilience, EN/UK audit, loading/error/unavailable states, no-ML behaviour, live optimizer check | ✅ Done (2026-12-12) — this session |
+| F6d | **Stabilization while backend does B5/B6**: page resilience, EN/UK audit, loading/error/unavailable states, no-ML behaviour, live optimizer check | ✅ Done (2026-12-12, `fe4a130`) |
 | F4 | Journal pagination, Isolation Forest data when the backend ships it | ⏳ Next (see `FRONTEND_NEXT.md`) |
-| F5 | Designer mockups (designer is working on the Resident page and the Demo panel) | Waiting for `design/` |
+| F5 | Designer mockups (Main Page, Demo Page) and motion system | ⏸ Materials received (`1efddf0`) and analysed; **no code yet** |
+| F6e | API 0.4.0 sync (backend `32d437c`: rule-based anomalies, Isolation Forest) | ⏸ Analysed; **no code yet** |
 | F7 | Testing, responsiveness, fixes, polish | — |
+
+## Paused: design + motion (current state)
+
+**Frontend code is unchanged since `fe4a130`.** This session produced analysis and a plan only.
+
+| Area | State |
+|---|---|
+| API client, polling, EN/UK, Resident, Dispatcher, Analytics, Events, Demo, charts, optimizer panels | ✅ Implemented, neutral style |
+| Design analysis (mockups, colours, assets, motion brief) | ✅ Done, recorded in `FRONTEND_RESUME.md` |
+| API 0.4.0 (ML status, anomaly events, new telemetry) | ❌ Not started |
+| Design tokens, fonts, optimized image, header, burger, modal | ❌ Not started |
+| Main Page; Demo Page in the new design | ❌ Not started |
+| Motion system, Living Energy Field, resource flows, notifications, skeletons | ❌ Not started |
+| `MOTION_DESIGN_REPORT.md` | ❌ Not started (nothing to report yet) |
+
+Baseline at the pause: typecheck OK, lint clean, tests **152/152**, build OK.
+
+Known issues:
+- The frontend is one contract version behind (0.3.1 vs 0.4.0). Nothing is known to break, but anomaly events use a generic icon, and the Isolation Forest panel says "unavailable" although the backend now provides the score. Not tested against `32d437c`.
+- No visual browser check yet.
+- The mockups lack 3D models, mobile and emergency states; details in `FRONTEND_RESUME.md` §2.
 
 ## Audit at session start (2026-12-12)
 
@@ -40,7 +64,7 @@ frontend is now synced (section F6c). No frontend emulation was ever added.
 | 4 | `simulation_run_id` per start, `null` after reset; journal history kept | ✅ Journal defaults to the current run, toggle for all history; Resident recent events per run. |
 | 5 | `speed_factor` = virtual-time acceleration, ×60 = 1 virtual minute per real second | ✅ Demo default ×60, options ×1/10/60/120/300, hint explains it; mock follows the same rule. Measured on the real backend: ≈1 virtual min/s at ×60. |
 
-## F6d: stabilization during backend B5/B6 (this session)
+## F6d: stabilization during backend B5/B6 (previous session)
 
 Backend is on B5/B6 (Isolation Forest training, ML fields in API/OpenAPI, handoff update, `speed_factor` wording).
 `origin/feature/backend` is still `2c88639` — no new contract to sync. Contract and endpoints untouched.
@@ -199,7 +223,7 @@ Backend-only (never mocked, by design): forecast, optimization plan, strategy co
 4. Still wanted: `kind` and `reserve_level` on `ResourceState`; consumer demands; maintenance; response schemas for start/stop/step/reset/pause/resume/speed.
 
 ## Design materials missing
-`design/` still doesn't exist. Needed: mockups (Resident and Demo in progress with the designer), tokens, icons, and the typography spec.
+`design/` arrived in `1efddf0` (Main, Demo, Inter, one building image, gear icon). Still missing: 3D model, mobile and emergency/error states, final texts, other pages. Full list: `FRONTEND_RESUME.md` §2.
 
 ## Notes
 - The local git config uses the GitHub noreply email.

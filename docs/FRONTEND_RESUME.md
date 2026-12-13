@@ -1,5 +1,7 @@
 # Frontend — Resume Point (design + motion)
 
+> **Outdated (historical, 2026-12-12).** Current state: `FRONTEND_STATUS.md`.
+
 > Paused by the user on 2026-12-12. Presentation: **13 December 2026**.
 > Branch `feature/frontend` only. **No merge into `main`** without the team's permission.
 > Read first: `CLAUDE.md`, this file, `docs/FRONTEND_STATUS.md`, `design/DESIGN_GUIDELINES.md` (Russian motion brief).

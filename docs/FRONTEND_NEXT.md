@@ -1,5 +1,7 @@
 # Frontend — Next Session
 
+> **Outdated (historical, 2026-12-12).** Current state: `FRONTEND_STATUS.md`.
+
 > ⏸ Superseded for now by [`FRONTEND_RESUME.md`](FRONTEND_RESUME.md): design files and the ML API have arrived.
 
 > Read `CLAUDE.md`, `docs/FRONTEND_STATUS.md` and `frontend/README.md` first. Branch: `feature/frontend`.

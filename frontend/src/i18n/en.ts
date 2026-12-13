@@ -115,6 +115,11 @@ const en = {
     title: "Simulation workspace",
     virtualTime: "Virtual time",
     more: "More controls",
+    waiting: "Waiting for start",
+    details: "Details",
+    presentation: "Presentation",
+    help: "Choose a building and a scenario, press Start, then pick equipment and compute the plan.",
+    panel: { controls: "Simulation controls", analytics: "Analytics", hide: { controls: "Hide controls", analytics: "Hide analytics" }, show: { controls: "Show controls", analytics: "Show analytics" } },
     metric: {
       battery: "Battery charge",
       load: "Electricity load",
@@ -124,7 +129,7 @@ const en = {
       ofCapacity: "of {{value}}",
       served: "Served: {{value}}",
       outdoor: "Outdoor: {{value}}",
-      needsRun: "Appears during a run",
+      needsRun: "Waiting for start",
     },
     services: {
       title: "Service availability",
@@ -193,8 +198,8 @@ const en = {
     scene: {
       title: "Digital twin",
       hint: "Live data from the simulator. Select a component to see its readings and chart.",
-      idle: "Start a scenario to see live data.",
-      paused: "Simulation paused",
+      idle: "Start the simulation.",
+      paused: "paused",
       state: {
         idle: "No active run",
         normal: "Normal operation",
@@ -224,6 +229,7 @@ const en = {
     telemetry: {
       title: "Resource telemetry",
       events: "Dashed lines mark alerts.",
+      category: "Category",
       tab: {
         consumption: "Load",
         supply: "Sources",
@@ -236,10 +242,7 @@ const en = {
     },
     journal: {
       title: "Event journal",
-      empty: "No events in this run.",
-      idle: "Events appear after a scenario starts.",
-      all: "Open the full journal",
-      count: "×{{count}}",
+      open: "Journal: {{count}} active",
     },
     autonomy: {
       title: "Critical service autonomy",
@@ -249,10 +252,13 @@ const en = {
     },
     strategy: {
       note: "Time until the first critical service is lost.",
+      idle: "Takes tens of seconds.",
       unserved: "critical energy not served: {{value}}",
     },
     plan: {
       title: "Recommended plan",
+      count: "Recommendations: {{count}}",
+      idle: "Takes up to half a minute.",
       details: "Plan details",
     },
     notifications: "Notifications",
@@ -700,7 +706,9 @@ const en = {
     object: "Object",
     speed: "Speed",
     speedOption: "×{{value}}",
-    speedHint: "Virtual-time acceleration: ×60 = one virtual minute per real second. Can be changed during a run.",
+    speedHint: "×{{speed}} = {{value}} min/s",
+    speedHintSlow: "×{{speed}} = {{speed}} s/s",
+    speedHelp: "Virtual-time acceleration: ×60 = one virtual minute per real second. Can be changed during a run.",
     start: "Start",
     starting: "Starting…",
     pause: "Pause",

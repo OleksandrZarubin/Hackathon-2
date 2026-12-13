@@ -317,11 +317,67 @@ describe("Demo workspace with a live run", () => {
     // grid.outage is an active alert of this run.
     expect(await screen.findByText("Мережі немає, працюють власні джерела")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Мережа.*Офлайн/ })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: /Сонячні панелі|Акумулятор/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Сонячні панелі|Акумулятор/ }).length).toBeGreaterThan(0));
     expect(container.querySelector(".workspace__scene--blackout")).not.toBeNull();
     expect(await screen.findByText("Першим закінчиться: Електроживлення")).toBeInTheDocument();
     expect(await screen.findByText("Незвичні показання")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Журнал подій" })).getByText("Відключення зовнішньої мережі")).toBeInTheDocument();
+    // The journal is a page of its own; an open alert stays visible next to the twin.
+    expect(screen.getByRole("link", { name: "Журнал: активних 1" })).toHaveAttribute("href", "/events");
+    expect(screen.getAllByText("Відключення зовнішньої мережі", { exact: false }).length).toBeGreaterThan(0);
+  });
+
+  it("collapsing the side panels keeps the plan, the equipment selection and the run", async () => {
+    const b = fakeBackend({ running: true });
+    setApiAdapter(createHttpAdapter({ baseUrl: "", fetchImpl: b.fetch }));
+    renderAt("/demo");
+    await userEvent.click(await screen.findByRole("button", { name: "Обчислити план" }));
+    expect(await screen.findByText("Рекомендацій: 1")).toBeInTheDocument();
+    const battery = () => screen.getByRole("button", { name: /Акумуляторний блок/ });
+    await userEvent.click(battery());
+    expect(battery()).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("combobox", { name: "Категорія" })).toHaveValue("battery");
+    const planRequests = () => b.gets.filter((p) => p.includes("/optimization/plan")).length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Презентація" }));
+    expect(screen.queryByRole("button", { name: "Обчислити перепланування" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Показати керування" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Показати аналітику" })).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(screen.getByRole("button", { name: "Показати керування" }));
+    await userEvent.click(screen.getByRole("button", { name: "Показати аналітику" }));
+    expect(screen.getByText("Рекомендацій: 1")).toBeInTheDocument();
+    expect(battery()).toHaveAttribute("aria-pressed", "true");
+    expect(planRequests()).toBe(1);
+    expect(b.posts).toEqual([]);
+  });
+
+  it("does not present the last run's ML score as another object's", async () => {
+    const base = createMockAdapter();
+    const http = createHttpAdapter({ baseUrl: "", fetchImpl: fakeBackend({ running: true }).fetch });
+    // A stopped run of school-a1 is still the latest one; another object is selected.
+    setApiAdapter({ ...http, listObjects: base.listObjects, getObject: base.getObject, simulationStatus: async () => ({ ...(await http.simulationStatus()), running: false, auto_running: false }) });
+    renderAt("/demo");
+    expect(await screen.findByText("Незвичні показання")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Об'єкт"), "hospital-b2");
+    await waitFor(() => expect(screen.queryByText("Незвичні показання")).not.toBeInTheDocument());
+  });
+
+  it("Demo keeps the navigation in a keyboard-operable menu", async () => {
+    setApiAdapter(createMockAdapter());
+    renderAt("/demo");
+    const burger = screen.getByRole("button", { name: "Відкрити меню" });
+    await userEvent.click(burger);
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).getByRole("link", { name: "Статус громади" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(burger).toHaveFocus();
+    expect(burger).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(burger);
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    await userEvent.click(within(nav).getByRole("button", { name: "Налаштування" }));
+    expect(burger).toHaveAttribute("aria-expanded", "false");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("computes the plan on click and confirming only journals it", async () => {

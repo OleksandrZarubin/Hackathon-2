@@ -137,9 +137,38 @@ Tests: 106 → 132 (`tests/test_journal.py` — new, the lifecycle state machine
 
 Tests: 132 → 174 (`tests/test_anomaly_rules.py` — new, 13 tests; `tests/test_ml.py` — new, 16 tests; `tests/test_simulator.py` — new, 7 tests for the speed_factor formula; plus 6 new tests in `tests/test_api.py` for live anomaly events, the ML status endpoint, x360 timing, and the ML-never-blocks-a-step guarantee).
 
+## B7 — Multi-object release (School + Residential/OSBB + Hospital) — DONE
+
+Two new object configs, same unmodified computational core (no per-object
+code branch anywhere in `app/modules/`):
+
+| Item | Status |
+|---|---|
+| `configs/objects/residential_osbb_a1.json` (`residential-osbb-a1`) — nine-storey OSBB: battery, solar, generator, fuel, water, heating, elevators, common lighting, non-sheddable household load | ✅ |
+| `configs/objects/hospital_a1.json` (`hospital-a1`) — district hospital: 4 critical non-sheddable consumers (medical equipment, critical lighting, critical ventilation, water), battery, solar, generator sized above critical load, fuel, heating, 3 sheddable non-critical consumers | ✅ |
+| `demo_school_a1.json` — **unchanged**, byte-for-byte, id and all parameters | ✅ — verified by `tests/test_multi_object.py::test_school_a1_config_and_id_are_unchanged` |
+| Both new configs validate against `contracts/object.schema.json` / `ObjectConfig` | ✅ |
+| Both resolve all 5 physical roles (`app/modules/roles.py`) with no hardcoded id | ✅ |
+| Both are structurally Isolation-Forest-compatible (`is_compatible()`) — **not** evidence of validated ML quality for them; no retraining/threshold change was made | ✅ — documented honestly in `docs/OBJECT_MODEL_MAPPING.md` §5 |
+| All three objects × all four scenarios: no negative resource stock, deterministic reset | ✅ — `tests/test_multi_object.py` |
+| S-2 (critical never sheddable) holds for all three, at all three enforcement layers (Pydantic validator, optimizer search space, digital twin's own re-check) | ✅ |
+| `docs/OBJECT_MODEL_MAPPING.md` — object_id ↔ model_key, per-object resource/equipment/consumer table, 3D-group ↔ backend-id/telemetry mapping (with honest "no backend data source" entries for `communication_unit`/`medical_technical_unit`/etc.) | ✅ — new |
+| `docs/MULTI_OBJECT_EXPERIMENTS.md` — real measured Strategy Comparison + optimizer status for all three objects on `prolonged-outage` | ✅ — new. **Results are genuinely different per object**: school `feasible`, residential `partial_solution` (honest capacity shortfall — household load isn't sheddable), hospital `no_action_needed` (adequate margin, not unlimited autonomy) |
+| `docs/FRONTEND_API_HANDOFF.md` — new "Phase B7" section: no contract change, `model_key` convention, ML-compatibility caveat | ✅ |
+| `docs/DEMO_RUNBOOK.md` — PowerShell commands for all three objects, recommended demo sequence, "what not to claim on stage" | ✅ — new |
+| `tests/test_multi_object.py` — 26 new tests (registry loads all three, role resolution, ML structural compatibility, S-2, no-negative-stock × 2 objects × 4 scenarios, determinism, reset, optimizer never sheds critical, the two honest status results) | ✅ |
+
+**No breaking API change.** `contracts/openapi.json` is unchanged this
+phase — `GET /api/v1/objects` already worked for any number of objects;
+nothing in the live request path was ever hardcoded to `school-a1`
+(verified: `grep -rn "school-a1" app/` only matches a docstring comment
+in `roles.py` explaining the *principle* that nothing should be).
+
+Tests: 174 → 200.
+
 ## In Progress
 
-_Nothing — B5/B6 is complete. See `docs/BACKEND_NEXT.md` for what's left._
+_Nothing — B7 is complete. See `docs/BACKEND_NEXT.md` for what's left._
 
 ## Planned (next)
 

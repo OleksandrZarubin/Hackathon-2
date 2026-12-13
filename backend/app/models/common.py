@@ -53,3 +53,18 @@ class HealthStatus(str, Enum):
     degraded = "degraded"
     critical = "critical"
     offline = "offline"
+
+
+class EventStatus(str, Enum):
+    """Event/alert lifecycle (frontend feedback, Phase B3/B4 follow-up).
+
+    active -> acknowledged is an operator action (POST
+    /events/{id}/acknowledge) and never resolves the event by itself.
+    active -> resolved and acknowledged -> resolved both happen only when
+    the underlying condition actually clears, filling resolved_at.
+    resolved is terminal.
+    """
+
+    active = "active"
+    acknowledged = "acknowledged"
+    resolved = "resolved"

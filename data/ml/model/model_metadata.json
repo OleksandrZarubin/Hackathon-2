@@ -1,0 +1,98 @@
+{
+  "version": "b6-v1",
+  "trained_at": "2026-12-12T08:22:36.934242+00:00",
+  "feature_names": [
+    "voltage_norm",
+    "current_norm",
+    "load_norm",
+    "generation_norm",
+    "battery_power_norm",
+    "battery_soc_percent",
+    "battery_temperature_c",
+    "battery_temp_rate_c_per_min",
+    "voltage_rate_norm_per_min",
+    "load_rate_norm_per_min",
+    "indoor_temperature_c",
+    "water_flow_norm_per_min"
+  ],
+  "threshold": 0.5478635958374493,
+  "training_dataset": {
+    "object_config": "school-a1",
+    "generator_rng_seed": 20261213,
+    "num_normal_runs": 120,
+    "steps_per_run": 250,
+    "n_train": 21000,
+    "n_val": 4500,
+    "n_test": 4500,
+    "n_scenario_anomalous": 2372,
+    "n_synthetic_combination_anomalous": 8,
+    "split_method": "by independent run (train/val/test runs never share rows)",
+    "generation_seconds": 11.732034000000112,
+    "note": "All data is synthetic, produced by app/modules/digital_twin.py's physics engine and hand-written combination vectors \u2014 none of it is real industrial telemetry (see docs/ML_EVALUATION.md)."
+  },
+  "evaluation": {
+    "isolation_forest": {
+      "precision": 0.6683804627249358,
+      "recall": 0.4369747899159664,
+      "f1": 0.5284552845528455,
+      "false_positive_rate": 0.11466666666666667,
+      "confusion_matrix": {
+        "tp": 1040,
+        "fp": 516,
+        "tn": 3984,
+        "fn": 1340
+      },
+      "n_normal": 4500,
+      "n_anomalous": 2380,
+      "inference_seconds_per_sample": 2.4501308139525294e-05
+    },
+    "isolation_forest_scenario_fault_only": {
+      "precision": 0.6666666666666666,
+      "recall": 0.4350758853288364,
+      "f1": 0.5265306122448979,
+      "false_positive_rate": 0.11466666666666667,
+      "confusion_matrix": {
+        "tp": 1032,
+        "fp": 516,
+        "tn": 3984,
+        "fn": 1340
+      },
+      "n_normal": 4500,
+      "n_anomalous": 2372,
+      "inference_seconds_per_sample": 2.3668771827680643e-05
+    },
+    "isolation_forest_synthetic_combination_only": {
+      "precision": 0.015267175572519083,
+      "recall": 1.0,
+      "f1": 0.03007518796992481,
+      "false_positive_rate": 0.11466666666666667,
+      "confusion_matrix": {
+        "tp": 8,
+        "fp": 516,
+        "tn": 3984,
+        "fn": 0
+      },
+      "n_normal": 4500,
+      "n_anomalous": 8,
+      "inference_seconds_per_sample": 2.656313220937694e-05
+    },
+    "rule_based_comparison": {
+      "precision": 1.0,
+      "recall": 0.9860876897133221,
+      "f1": 0.9929951178093823,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": {
+        "tp": 2339,
+        "fp": 0,
+        "tn": 4500,
+        "fn": 33
+      },
+      "n_normal": 4500,
+      "n_anomalous": 2372,
+      "inference_seconds_per_sample": 3.071501746215997e-05,
+      "note": "Scored only against scenario-fault rows (real telemetry), not the synthetic combination vectors, which are not real sensor telemetry the rule-based detector could ever receive."
+    },
+    "target_val_fpr": 0.02,
+    "train_seconds": 0.6136298000001261
+  }
+}

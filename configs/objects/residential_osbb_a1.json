@@ -1,0 +1,329 @@
+{
+  "schema_version": "1.0",
+  "id": "residential-osbb-a1",
+  "name": {
+    "en": "Residential Building A1 — OSBB \"Dniprovskyi\"",
+    "uk": "Житловий будинок А1 — ОСББ «Дніпровський»"
+  },
+  "description": {
+    "en": "Nine-storey apartment building (co-owners' association, OSBB) with a rooftop solar array, battery storage, backup generator and a domestic water booster pump. Synthetic demonstration model — equipment ratings are reasoned engineering assumptions, not a survey of a real building.",
+    "uk": "Дев'ятиповерховий житловий будинок (ОСББ) із даховою сонячною установкою, акумуляторним накопичувачем, резервним генератором та підвищувальним насосом водопостачання. Синтетична демонстраційна модель — параметри обладнання є обґрунтованими інженерними припущеннями, а не обстеженням реального будинку."
+  },
+  "category": "residential",
+  "tags": ["priority-facility", "osbb"],
+  "environment": {
+    "latitude": 50.45,
+    "longitude": 30.52,
+    "timezone": "Europe/Kyiv",
+    "indoor_setpoint_c": 20,
+    "outdoor_profile": "ukraine_central_annual"
+  },
+  "resources": [
+    {
+      "id": "grid-ac",
+      "kind": "electricity",
+      "name": {"en": "Grid AC Power", "uk": "Мережева змінна напруга"},
+      "unit": "kW",
+      "capacity": null,
+      "initial_level": 45.0,
+      "reserve_level": null
+    },
+    {
+      "id": "battery-dc",
+      "kind": "electricity",
+      "name": {"en": "Battery Bank", "uk": "Акумуляторна батарея"},
+      "unit": "kWh",
+      "capacity": 50.0,
+      "initial_level": 42.0,
+      "reserve_level": 10.0
+    },
+    {
+      "id": "solar-dc",
+      "kind": "electricity",
+      "name": {"en": "Solar PV Output", "uk": "Вихідна потужність СЕС"},
+      "unit": "kW",
+      "capacity": 12.0,
+      "initial_level": 0.0,
+      "reserve_level": null
+    },
+    {
+      "id": "fuel-tank",
+      "kind": "fuel",
+      "name": {"en": "Diesel Tank", "uk": "Дизельний бак"},
+      "unit": "L",
+      "capacity": 250.0,
+      "initial_level": 200.0,
+      "reserve_level": 40.0
+    },
+    {
+      "id": "water-tank",
+      "kind": "water",
+      "name": {"en": "Water Reserve Tank", "uk": "Запасний водяний бак"},
+      "unit": "L",
+      "capacity": 10000.0,
+      "initial_level": 8500.0,
+      "reserve_level": 2000.0
+    },
+    {
+      "id": "heat-system",
+      "kind": "heat",
+      "name": {"en": "Heating System", "uk": "Система опалення"},
+      "unit": "kW",
+      "capacity": 40.0,
+      "initial_level": 28.0,
+      "reserve_level": null
+    }
+  ],
+  "equipment": [
+    {
+      "id": "solar-array",
+      "type": "solar_array",
+      "name": {"en": "Rooftop Solar Array", "uk": "Дахова сонячна установка"},
+      "resource": "solar-dc",
+      "params": {
+        "rated_power_kw": 12,
+        "panel_efficiency": 0.20,
+        "area_m2": 70,
+        "degradation_rate_per_year": 0.005
+      }
+    },
+    {
+      "id": "battery-bms",
+      "type": "battery",
+      "name": {"en": "Battery Management System", "uk": "Система управління АКБ"},
+      "resource": "battery-dc",
+      "params": {
+        "capacity_kwh": 50,
+        "soh_percent": 93,
+        "max_charge_kw": 12,
+        "max_discharge_kw": 15,
+        "charge_efficiency": 0.95,
+        "discharge_efficiency": 0.95,
+        "chemistry": "Li-ion"
+      }
+    },
+    {
+      "id": "generator-dg1",
+      "type": "generator",
+      "name": {"en": "Diesel Generator DG-1", "uk": "Дизельний генератор ДГ-1"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 25,
+        "fuel_consumption_l_per_kwh": 0.30,
+        "startup_seconds": 25,
+        "min_load_pct": 25
+      }
+    },
+    {
+      "id": "water-pump",
+      "type": "pump",
+      "name": {"en": "Domestic Water Booster Pump", "uk": "Підвищувальний насос водопостачання"},
+      "resource": "water-tank",
+      "params": {
+        "rated_power_kw": 3.0,
+        "flow_rate_l_per_min": 35
+      }
+    },
+    {
+      "id": "heat-boiler",
+      "type": "heat_source",
+      "name": {"en": "Building Heating Substation", "uk": "Будинковий тепловий пункт"},
+      "resource": "heat-system",
+      "params": {
+        "rated_power_kw": 40,
+        "efficiency": 0.88
+      }
+    },
+    {
+      "id": "elevator-1",
+      "type": "elevator",
+      "name": {"en": "Passenger Elevators", "uk": "Пасажирські ліфти"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 6,
+        "floors": 9
+      }
+    },
+    {
+      "id": "lighting-common",
+      "type": "lighting",
+      "name": {"en": "Common Area Lighting", "uk": "Освітлення місць загального користування"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 3.5,
+        "emergency_power_kw": 0.6,
+        "led_upgrade": true
+      }
+    }
+  ],
+  "consumers": [
+    {
+      "id": "life-safety",
+      "name": {"en": "Fire Alarm & Emergency Lighting", "uk": "Пожежна сигналізація та аварійне освітлення"},
+      "priority": "critical",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 1.5, "unit": "kW", "min_operational": 1.0}
+      ]
+    },
+    {
+      "id": "water-supply",
+      "name": {"en": "Domestic Water Supply", "uk": "Господарське водопостачання"},
+      "priority": "critical",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 3.0, "unit": "kW"},
+        {"resource": "water-tank", "nominal": 2500, "unit": "L/day"}
+      ],
+      "equipment": "water-pump"
+    },
+    {
+      "id": "household-load",
+      "name": {"en": "Household Essential Circuits", "uk": "Побутові критичні кола квартир"},
+      "priority": "normal",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 18.0, "unit": "kW"}
+      ]
+    },
+    {
+      "id": "common-lighting",
+      "name": {"en": "Staircase & Entrance Lighting", "uk": "Освітлення сходових кліток та під'їздів"},
+      "priority": "normal",
+      "sheddable": true,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 3.5, "unit": "kW", "min_operational": 0.8}
+      ],
+      "equipment": "lighting-common"
+    },
+    {
+      "id": "elevators",
+      "name": {"en": "Elevators", "uk": "Ліфти"},
+      "priority": "normal",
+      "sheddable": true,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 6.0, "unit": "kW"}
+      ],
+      "equipment": "elevator-1"
+    },
+    {
+      "id": "heating",
+      "name": {"en": "Space Heating", "uk": "Опалення приміщень"},
+      "priority": "important",
+      "sheddable": true,
+      "demands": [
+        {"resource": "heat-system", "nominal": 40.0, "unit": "kW", "min_operational": 15.0}
+      ],
+      "equipment": "heat-boiler"
+    },
+    {
+      "id": "admin-office",
+      "name": {"en": "OSBB Management Office", "uk": "Офіс управління ОСББ"},
+      "priority": "deferrable",
+      "sheddable": true,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 2.5, "unit": "kW"}
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "dep-pump-power",
+      "kind": "requires",
+      "source": "grid-ac",
+      "target": "water-pump",
+      "effect": "water.pump_offline"
+    },
+    {
+      "id": "dep-elevator-power",
+      "kind": "requires",
+      "source": "grid-ac",
+      "target": "elevator-1",
+      "effect": "infrastructure.elevator_offline"
+    },
+    {
+      "id": "dep-solar-charges-battery",
+      "kind": "supplies",
+      "source": "solar-dc",
+      "target": "battery-dc"
+    },
+    {
+      "id": "dep-battery-backs-grid",
+      "kind": "supplies",
+      "source": "battery-dc",
+      "target": "grid-ac"
+    },
+    {
+      "id": "dep-generator-backs-grid",
+      "kind": "supplies",
+      "source": "generator-dg1",
+      "target": "grid-ac"
+    },
+    {
+      "id": "dep-generator-needs-fuel",
+      "kind": "requires",
+      "source": "fuel-tank",
+      "target": "generator-dg1",
+      "min_source_level": 0.05,
+      "effect": "fuel.critically_low"
+    }
+  ],
+  "sensors": [
+    {
+      "id": "sens-grid-voltage",
+      "quantity": "electricity.voltage",
+      "unit": "V",
+      "source": "grid-ac",
+      "normal_min": 207,
+      "normal_max": 253
+    },
+    {
+      "id": "sens-grid-power",
+      "quantity": "electricity.power",
+      "unit": "kW",
+      "source": "grid-ac",
+      "normal_min": 0,
+      "normal_max": 35
+    },
+    {
+      "id": "sens-battery-soc",
+      "quantity": "electricity.soc",
+      "unit": "%",
+      "source": "battery-bms",
+      "normal_min": 20,
+      "normal_max": 100
+    },
+    {
+      "id": "sens-solar-power",
+      "quantity": "electricity.power",
+      "unit": "kW",
+      "source": "solar-array",
+      "normal_min": 0,
+      "normal_max": 12
+    },
+    {
+      "id": "sens-water-level",
+      "quantity": "water.tank_level",
+      "unit": "L",
+      "source": "water-tank",
+      "normal_min": 2000,
+      "normal_max": 10000
+    },
+    {
+      "id": "sens-fuel-level",
+      "quantity": "fuel.tank_level",
+      "unit": "L",
+      "source": "fuel-tank",
+      "normal_min": 40,
+      "normal_max": 250
+    },
+    {
+      "id": "sens-indoor-temp",
+      "quantity": "heat.indoor_temperature",
+      "unit": "degC",
+      "source": "heat-system",
+      "normal_min": 18,
+      "normal_max": 26
+    }
+  ]
+}

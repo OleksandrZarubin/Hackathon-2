@@ -1,0 +1,340 @@
+{
+  "schema_version": "1.0",
+  "id": "hospital-a1",
+  "name": {
+    "en": "District Hospital A1",
+    "uk": "Районна лікарня А1"
+  },
+  "description": {
+    "en": "Synthetic demonstration model of a district hospital with critical medical load, critical ventilation, backup generator, battery storage and solar array. Research/demo fixture only — not a certified system, not calibrated against a real facility, and not suitable for real hospital operational management. Equipment does not represent any specific real medical device or regulatory standard.",
+    "uk": "Синтетична демонстраційна модель районної лікарні з критичним медичним навантаженням, критичною вентиляцією, резервним генератором, акумуляторним накопичувачем і сонячною установкою. Лише дослідницька/демонстраційна фікстура — не сертифікована система, не каліброва проти реального закладу і не придатна для реального оперативного управління лікарнею. Обладнання не являє собою жоден конкретний реальний медичний апарат чи нормативний стандарт."
+  },
+  "category": "hospital",
+  "tags": ["priority-facility", "critical-infrastructure", "medical"],
+  "environment": {
+    "latitude": 49.84,
+    "longitude": 24.03,
+    "timezone": "Europe/Kyiv",
+    "indoor_setpoint_c": 21,
+    "outdoor_profile": "ukraine_central_annual"
+  },
+  "resources": [
+    {
+      "id": "grid-ac",
+      "kind": "electricity",
+      "name": {"en": "Grid AC Power", "uk": "Мережева змінна напруга"},
+      "unit": "kW",
+      "capacity": null,
+      "initial_level": 90.0,
+      "reserve_level": null
+    },
+    {
+      "id": "battery-dc",
+      "kind": "electricity",
+      "name": {"en": "Battery Bank (UPS)", "uk": "Акумуляторна батарея (ДБЖ)"},
+      "unit": "kWh",
+      "capacity": 180.0,
+      "initial_level": 162.0,
+      "reserve_level": 36.0
+    },
+    {
+      "id": "solar-dc",
+      "kind": "electricity",
+      "name": {"en": "Solar PV Output", "uk": "Вихідна потужність СЕС"},
+      "unit": "kW",
+      "capacity": 20.0,
+      "initial_level": 0.0,
+      "reserve_level": null
+    },
+    {
+      "id": "fuel-tank",
+      "kind": "fuel",
+      "name": {"en": "Diesel Tank", "uk": "Дизельний бак"},
+      "unit": "L",
+      "capacity": 2000.0,
+      "initial_level": 1700.0,
+      "reserve_level": 300.0
+    },
+    {
+      "id": "water-tank",
+      "kind": "water",
+      "name": {"en": "Water Reserve Tank", "uk": "Запасний водяний бак"},
+      "unit": "L",
+      "capacity": 12000.0,
+      "initial_level": 10000.0,
+      "reserve_level": 2500.0
+    },
+    {
+      "id": "heat-system",
+      "kind": "heat",
+      "name": {"en": "Heating System", "uk": "Система опалення"},
+      "unit": "kW",
+      "capacity": 80.0,
+      "initial_level": 55.0,
+      "reserve_level": null
+    }
+  ],
+  "equipment": [
+    {
+      "id": "solar-array",
+      "type": "solar_array",
+      "name": {"en": "Rooftop Solar Array", "uk": "Дахова сонячна установка"},
+      "resource": "solar-dc",
+      "params": {
+        "rated_power_kw": 20,
+        "panel_efficiency": 0.20,
+        "area_m2": 115,
+        "degradation_rate_per_year": 0.005
+      }
+    },
+    {
+      "id": "battery-bms",
+      "type": "battery",
+      "name": {"en": "Battery Management System", "uk": "Система управління АКБ"},
+      "resource": "battery-dc",
+      "params": {
+        "capacity_kwh": 180,
+        "soh_percent": 97,
+        "max_charge_kw": 45,
+        "max_discharge_kw": 70,
+        "charge_efficiency": 0.96,
+        "discharge_efficiency": 0.97,
+        "chemistry": "LFP"
+      }
+    },
+    {
+      "id": "generator-dg1",
+      "type": "generator",
+      "name": {"en": "Diesel Generator DG-1", "uk": "Дизельний генератор ДГ-1"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 100,
+        "fuel_consumption_l_per_kwh": 0.26,
+        "startup_seconds": 10,
+        "min_load_pct": 20
+      }
+    },
+    {
+      "id": "water-pump",
+      "type": "pump",
+      "name": {"en": "Hospital Water Pump", "uk": "Насос водопостачання лікарні"},
+      "resource": "water-tank",
+      "params": {
+        "rated_power_kw": 5.5,
+        "flow_rate_l_per_min": 60
+      }
+    },
+    {
+      "id": "heat-boiler",
+      "type": "heat_source",
+      "name": {"en": "Central Heating Plant", "uk": "Центральна теплова установка"},
+      "resource": "heat-system",
+      "params": {
+        "rated_power_kw": 80,
+        "efficiency": 0.90
+      }
+    },
+    {
+      "id": "lighting-critical",
+      "type": "lighting",
+      "name": {"en": "Critical-Area Lighting", "uk": "Освітлення критичних зон"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 8.0,
+        "emergency_power_kw": 2.5,
+        "led_upgrade": true
+      }
+    },
+    {
+      "id": "vent-critical",
+      "type": "load",
+      "name": {"en": "Critical-Zone Ventilation (ICU/OR)", "uk": "Вентиляція критичних зон (РІТ/операційні)"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 18.0
+      }
+    },
+    {
+      "id": "medical-equip",
+      "type": "load",
+      "name": {"en": "Critical Medical Equipment", "uk": "Критичне медичне обладнання"},
+      "resource": "grid-ac",
+      "params": {
+        "rated_power_kw": 22.0
+      }
+    }
+  ],
+  "consumers": [
+    {
+      "id": "medical-critical",
+      "name": {"en": "Critical Medical Equipment (ICU/OR monitors, diagnostics)", "uk": "Критичне медичне обладнання (монітори РІТ/операційних, діагностика)"},
+      "priority": "critical",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 22.0, "unit": "kW", "min_operational": 18.0}
+      ],
+      "equipment": "medical-equip"
+    },
+    {
+      "id": "critical-lighting",
+      "name": {"en": "Critical-Area Lighting", "uk": "Освітлення критичних зон"},
+      "priority": "critical",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 8.0, "unit": "kW", "min_operational": 3.0}
+      ],
+      "equipment": "lighting-critical"
+    },
+    {
+      "id": "ventilation-critical",
+      "name": {"en": "Critical-Zone Ventilation (ICU/OR)", "uk": "Вентиляція критичних зон (РІТ/операційні)"},
+      "priority": "critical",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 18.0, "unit": "kW", "min_operational": 12.0}
+      ],
+      "equipment": "vent-critical"
+    },
+    {
+      "id": "water-supply",
+      "name": {"en": "Hospital Water Supply", "uk": "Водопостачання лікарні"},
+      "priority": "critical",
+      "sheddable": false,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 5.5, "unit": "kW"},
+        {"resource": "water-tank", "nominal": 4000, "unit": "L/day"}
+      ],
+      "equipment": "water-pump"
+    },
+    {
+      "id": "heating",
+      "name": {"en": "Space Heating", "uk": "Опалення приміщень"},
+      "priority": "important",
+      "sheddable": true,
+      "demands": [
+        {"resource": "heat-system", "nominal": 80.0, "unit": "kW", "min_operational": 35.0}
+      ],
+      "equipment": "heat-boiler"
+    },
+    {
+      "id": "general-wards",
+      "name": {"en": "General Ward Lighting & Outlets", "uk": "Освітлення та розетки загальних палат"},
+      "priority": "important",
+      "sheddable": true,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 16.0, "unit": "kW", "min_operational": 6.0}
+      ]
+    },
+    {
+      "id": "admin-office",
+      "name": {"en": "Administration Offices", "uk": "Адміністративні приміщення"},
+      "priority": "normal",
+      "sheddable": true,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 7.0, "unit": "kW"}
+      ]
+    },
+    {
+      "id": "ancillary-services",
+      "name": {"en": "Ancillary Services (laundry, kitchen non-critical)", "uk": "Допоміжні служби (пральня, нехарчоблок некритичний)"},
+      "priority": "deferrable",
+      "sheddable": true,
+      "demands": [
+        {"resource": "grid-ac", "nominal": 5.0, "unit": "kW"}
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "dep-pump-power",
+      "kind": "requires",
+      "source": "grid-ac",
+      "target": "water-pump",
+      "effect": "water.pump_offline"
+    },
+    {
+      "id": "dep-solar-charges-battery",
+      "kind": "supplies",
+      "source": "solar-dc",
+      "target": "battery-dc"
+    },
+    {
+      "id": "dep-battery-backs-grid",
+      "kind": "supplies",
+      "source": "battery-dc",
+      "target": "grid-ac"
+    },
+    {
+      "id": "dep-generator-backs-grid",
+      "kind": "supplies",
+      "source": "generator-dg1",
+      "target": "grid-ac"
+    },
+    {
+      "id": "dep-generator-needs-fuel",
+      "kind": "requires",
+      "source": "fuel-tank",
+      "target": "generator-dg1",
+      "min_source_level": 0.05,
+      "effect": "fuel.critically_low"
+    }
+  ],
+  "sensors": [
+    {
+      "id": "sens-grid-voltage",
+      "quantity": "electricity.voltage",
+      "unit": "V",
+      "source": "grid-ac",
+      "normal_min": 207,
+      "normal_max": 253
+    },
+    {
+      "id": "sens-grid-power",
+      "quantity": "electricity.power",
+      "unit": "kW",
+      "source": "grid-ac",
+      "normal_min": 0,
+      "normal_max": 100
+    },
+    {
+      "id": "sens-battery-soc",
+      "quantity": "electricity.soc",
+      "unit": "%",
+      "source": "battery-bms",
+      "normal_min": 20,
+      "normal_max": 100
+    },
+    {
+      "id": "sens-solar-power",
+      "quantity": "electricity.power",
+      "unit": "kW",
+      "source": "solar-array",
+      "normal_min": 0,
+      "normal_max": 20
+    },
+    {
+      "id": "sens-water-level",
+      "quantity": "water.tank_level",
+      "unit": "L",
+      "source": "water-tank",
+      "normal_min": 2500,
+      "normal_max": 12000
+    },
+    {
+      "id": "sens-fuel-level",
+      "quantity": "fuel.tank_level",
+      "unit": "L",
+      "source": "fuel-tank",
+      "normal_min": 300,
+      "normal_max": 2000
+    },
+    {
+      "id": "sens-indoor-temp",
+      "quantity": "heat.indoor_temperature",
+      "unit": "degC",
+      "source": "heat-system",
+      "normal_min": 18,
+      "normal_max": 26
+    }
+  ]
+}

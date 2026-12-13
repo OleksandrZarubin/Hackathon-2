@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "voltage-sag",
+  "name": { "en": "Voltage Sag", "uk": "Провал напруги" },
+  "description": {
+    "en": "A brief grid voltage dip during an otherwise normal day; the battery is expected to compensate.",
+    "uk": "Короткий провал напруги мережі протягом звичайного дня; акумулятор має компенсувати провал."
+  },
+  "duration_minutes": 120,
+  "step_seconds": 60,
+  "seed": 2,
+  "events": [
+    {
+      "at_minute": 30,
+      "duration_minutes": 5,
+      "type": "grid.voltage_sag",
+      "target": "grid-ac",
+      "params": { "sag_percent": 30 }
+    }
+  ]
+}

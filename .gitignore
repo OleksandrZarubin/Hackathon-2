@@ -26,6 +26,11 @@ data/*.parquet
 data/raw/
 data/processed/
 
+# ── B6 ML dataset dumps (reproducible via backend/scripts/train_anomaly_detector.py --save-dataset) ──
+# The trained model itself (data/ml/model/*) IS committed — it's small
+# (a few MB) and lets the demo run without a training step first.
+data/ml/datasets/
+
 # ── Node / frontend ──────────────────────────────────────
 frontend/node_modules/
 frontend/dist/

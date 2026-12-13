@@ -1,0 +1,71 @@
+/*
+ * DESIGN TOKENS — values from design/main and design/demo (colors.txt, mockups).
+ * Every other stylesheet references these variables; no raw colours elsewhere.
+ * The approved design is light only, so there is no dark scheme.
+ * Brand tints are decorative: mint, violet and coral are too light for text on
+ * white, so status text uses darker steps. Chart series keep the validated
+ * categorical palette, read by hooks/useSeriesColors.ts.
+ */
+:root {
+  /* Status (reserved — never reused for data series) */
+  --status-ok: #0b7a55;
+  --status-degraded: #b45309;
+  --status-critical: #dc2626;
+  --status-offline: #5f6270;
+  --status-unknown: #5f6270;
+  --status-ok-bg: #d8fff3;
+  --status-degraded-bg: #fef3c7;
+  --status-critical-bg: #fee2e2;
+  --status-offline-bg: #f3f4f6;
+
+  /* Surfaces & text */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f5f5f8;
+  --text: #000000;
+  --text-muted: #656565;
+  --border: #d5d6dc;
+  --accent: #000000;
+  --accent-contrast: #ffffff;
+  --mock: #7c3aed;
+  --mock-bg: #f3e8ff;
+
+  /* Brand (decorative fills only) */
+  --brand-mint: #72fdd3;
+  --brand-mint-soft: #d8fff3;
+  --brand-violet: #a098fd;
+  --brand-blue: #afc8fe;
+  --brand-coral: #f59d8f;
+  --line: #9fa1ac;
+
+  /* Charts */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --chart-grid: #e5e7eb;
+  --chart-axis: #9ca3af;
+
+  /* Typography */
+  --font-sans: "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --font-size-base: 16px;
+  --font-size-small: 0.875rem;
+  --font-size-hero: 3rem;
+
+  /* Spacing, radius, elevation */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2rem;
+  --radius: 8px;
+  --radius-card: 1.5rem;
+  --radius-pill: 999px;
+  --shadow-card: none;
+  --content-width: 1360px;
+}

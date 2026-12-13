@@ -1,0 +1,336 @@
+{
+  "asset_name": "residential",
+  "asset_version": "1.0",
+  "generated": "2026-12-13",
+  "generator": "Blender 5.3.1",
+  "file": "residential_web.glb",
+  "lite_file": "residential_web_lite.glb",
+  "format": "glb",
+  "units": "meters",
+  "exported_orientation": "Y-up",
+  "front_axis": "+Z",
+  "pivot": "bottom_center_of_building_footprint",
+  "pivot_note": "Bottom centre of the bounding rectangle of the main building walls at ground level. Steps, canopies, balconies and ground equipment are excluded. All components share this origin.",
+  "building_footprint_m": {
+    "x": 24.0,
+    "z": 15.4
+  },
+  "bounds_m": {
+    "min": [
+      -13.53,
+      0,
+      -7.8
+    ],
+    "max": [
+      18.7,
+      30.05,
+      10.3
+    ]
+  },
+  "dimensions_m": {
+    "x": 32.23,
+    "y": 30.05,
+    "z": 18.1
+  },
+  "triangle_count": 17490,
+  "lite_triangle_count": 10846,
+  "lite_triangle_reduction_percent": 38.0,
+  "component_count": 13,
+  "mesh_count": 38,
+  "lite_mesh_count": 35,
+  "material_count": 10,
+  "lite_material_count": 8,
+  "draw_calls": 38,
+  "lite_draw_calls": 35,
+  "texture_count": 0,
+  "file_size_bytes": 704436,
+  "lite_file_size_bytes": 402808,
+  "components": [
+    {
+      "name": "balconies",
+      "triangles": 1944,
+      "lite_triangles": 1152,
+      "children": [
+        "balconies__glass",
+        "balconies__graphite",
+        "balconies__wall"
+      ],
+      "lite_children": [
+        "balconies__glass",
+        "balconies__wall"
+      ]
+    },
+    {
+      "name": "battery_room",
+      "triangles": 190,
+      "lite_triangles": 94,
+      "children": [
+        "battery_room__accent_green",
+        "battery_room__accent_yellow",
+        "battery_room__graphite",
+        "battery_room__metal",
+        "battery_room__wall_accent"
+      ],
+      "lite_children": [
+        "battery_room__accent_green",
+        "battery_room__accent_yellow",
+        "battery_room__wall",
+        "battery_room__wall_accent"
+      ]
+    },
+    {
+      "name": "building_main",
+      "triangles": 4194,
+      "lite_triangles": 3454,
+      "children": [
+        "building_main__wall",
+        "building_main__wall_accent"
+      ],
+      "lite_children": [
+        "building_main__wall",
+        "building_main__wall_accent"
+      ]
+    },
+    {
+      "name": "communication_unit",
+      "triangles": 210,
+      "lite_triangles": 138,
+      "children": [
+        "communication_unit__accent_blue",
+        "communication_unit__graphite",
+        "communication_unit__metal"
+      ],
+      "lite_children": [
+        "communication_unit__accent_blue",
+        "communication_unit__graphite",
+        "communication_unit__wall"
+      ]
+    },
+    {
+      "name": "elevator_core",
+      "triangles": 136,
+      "lite_triangles": 126,
+      "children": [
+        "elevator_core__wall_accent"
+      ],
+      "lite_children": [
+        "elevator_core__wall_accent"
+      ]
+    },
+    {
+      "name": "entrance",
+      "triangles": 182,
+      "lite_triangles": 110,
+      "children": [
+        "entrance__accent_yellow",
+        "entrance__glass",
+        "entrance__graphite",
+        "entrance__wall_accent"
+      ],
+      "lite_children": [
+        "entrance__accent_yellow",
+        "entrance__glass",
+        "entrance__graphite",
+        "entrance__wall_accent"
+      ]
+    },
+    {
+      "name": "generator",
+      "triangles": 312,
+      "lite_triangles": 124,
+      "children": [
+        "generator__accent_yellow",
+        "generator__graphite",
+        "generator__metal",
+        "generator__wall_accent"
+      ],
+      "lite_children": [
+        "generator__accent_yellow",
+        "generator__graphite",
+        "generator__wall_accent"
+      ]
+    },
+    {
+      "name": "hvac",
+      "triangles": 864,
+      "lite_triangles": 328,
+      "children": [
+        "hvac__graphite",
+        "hvac__metal"
+      ],
+      "lite_children": [
+        "hvac__graphite",
+        "hvac__wall"
+      ]
+    },
+    {
+      "name": "pump_unit",
+      "triangles": 442,
+      "lite_triangles": 302,
+      "children": [
+        "pump_unit__accent_blue",
+        "pump_unit__graphite",
+        "pump_unit__metal",
+        "pump_unit__wall_accent"
+      ],
+      "lite_children": [
+        "pump_unit__accent_blue",
+        "pump_unit__graphite",
+        "pump_unit__wall",
+        "pump_unit__wall_accent"
+      ]
+    },
+    {
+      "name": "roof",
+      "triangles": 164,
+      "lite_triangles": 134,
+      "children": [
+        "roof__metal",
+        "roof__roof_membrane"
+      ],
+      "lite_children": [
+        "roof__wall",
+        "roof__wall_accent"
+      ]
+    },
+    {
+      "name": "solar_panels",
+      "triangles": 2352,
+      "lite_triangles": 720,
+      "children": [
+        "solar_panels__graphite",
+        "solar_panels__metal",
+        "solar_panels__solar_cell"
+      ],
+      "lite_children": [
+        "solar_panels__graphite",
+        "solar_panels__solar_cell",
+        "solar_panels__wall"
+      ]
+    },
+    {
+      "name": "water_tank",
+      "triangles": 518,
+      "lite_triangles": 326,
+      "children": [
+        "water_tank__accent_blue",
+        "water_tank__metal",
+        "water_tank__wall_accent"
+      ],
+      "lite_children": [
+        "water_tank__accent_blue",
+        "water_tank__wall",
+        "water_tank__wall_accent"
+      ]
+    },
+    {
+      "name": "windows",
+      "triangles": 5982,
+      "lite_triangles": 3838,
+      "children": [
+        "windows__glass",
+        "windows__graphite"
+      ],
+      "lite_children": [
+        "windows__glass",
+        "windows__graphite"
+      ]
+    }
+  ],
+  "materials": [
+    "glass",
+    "graphite",
+    "wall",
+    "accent_green",
+    "accent_yellow",
+    "metal",
+    "wall_accent",
+    "accent_blue",
+    "roof_membrane",
+    "solar_cell"
+  ],
+  "lite_materials": [
+    "glass",
+    "wall",
+    "accent_green",
+    "accent_yellow",
+    "wall_accent",
+    "accent_blue",
+    "graphite",
+    "solar_cell"
+  ],
+  "infrastructure_components": {
+    "solar_panels": "present",
+    "generator": "present",
+    "battery_room": "present",
+    "water_tank": "present",
+    "pump_unit": "present",
+    "hvac": "present",
+    "communication_unit": "present",
+    "elevator_core": "present",
+    "service_core": "not_present",
+    "medical_technical_unit": "not_present"
+  },
+  "validation": {
+    "reimported_in_blender": true,
+    "y_up_verified": true,
+    "pivot_verified": true,
+    "dimensions_verified": true,
+    "mesh_names_verified": true,
+    "hierarchy_verified": true,
+    "no_external_texture_dependencies": true,
+    "lite_is_smaller": true,
+    "single_sided_no_extras": true,
+    "normals_outward": true,
+    "no_duplicate_or_degenerate_faces": true,
+    "within_35000_triangles": true,
+    "preview_fits_frame": true
+  },
+  "geometry_report": {
+    "web": {
+      "duplicate_triangles": 0,
+      "degenerate_triangles": 0,
+      "outside_rays_hit": 47208,
+      "backface_hits": {},
+      "hidden_area_m2": 61.62,
+      "total_area_m2": 4350.7,
+      "hidden_by_mesh": {
+        "balconies": 20.16,
+        "battery_room": 18.98,
+        "communication_unit": 0.04,
+        "elevator_core": 2.08,
+        "entrance": 1.54,
+        "generator": 0.36,
+        "hvac": 1.99,
+        "pump_unit": 0.14,
+        "solar_panels": 15.8,
+        "water_tank": 0.29
+      }
+    },
+    "lite": {
+      "duplicate_triangles": 0,
+      "degenerate_triangles": 0,
+      "outside_rays_hit": 47259,
+      "backface_hits": {},
+      "hidden_area_m2": 41.04,
+      "total_area_m2": 4155.2,
+      "hidden_by_mesh": {
+        "battery_room": 19.72,
+        "communication_unit": 0.04,
+        "elevator_core": 2.08,
+        "entrance": 1.9,
+        "generator": 0.18,
+        "hvac": 0.36,
+        "pump_unit": 0.2,
+        "solar_panels": 16.4,
+        "water_tank": 0.24
+      }
+    }
+  },
+  "notes": [
+    "Every component is a named parent node; its children are single-material meshes named component__material. See reports/THREEJS_HIERARCHY_RU.md.",
+    "geometry_report: rays from outside the model; hidden_area_m2 is a sampled estimate of surface not visible from above ground level (mainly solar panel undersides and cabinet walls behind door panels).",
+    "No signage mesh.",
+    "elevator_core is the full-height stair and elevator tower."
+  ]
+}

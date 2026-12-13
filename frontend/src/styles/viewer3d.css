@@ -1,0 +1,99 @@
+/* Digital twin of the Demo scene card: telemetry cards around the model or its preview. */
+.viewer3d { --eq-ms: 200ms; display: grid; gap: 0.6rem; min-width: 0; container-type: inline-size; }
+.viewer3d__bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.viewer3d__bar > div { display: flex; gap: 0.3rem; }
+.viewer3d [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.viewer3d__stage { position: relative; min-width: 0; height: clamp(20rem, 60vh, 40rem); border-radius: 16px; background: radial-gradient(70% 60% at 50% 70%, rgb(175 200 254 / 0.3), transparent 70%), radial-gradient(50% 45% at 25% 30%, rgb(114 253 211 / 0.22), transparent 70%); }
+.viewer3d__canvas { position: absolute; inset: 0; overflow: hidden; }
+.viewer3d__canvas canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.viewer3d__canvas canvas:active { cursor: grabbing; }
+.viewer3d__loading { position: absolute; inset: 0; display: grid; place-content: center; pointer-events: none; }
+.viewer3d__parts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.viewer3d button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }
+.viewer3d__preview { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; }
+.viewer3d__layout { display: grid; grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr) minmax(8rem, 11rem); gap: 0.6rem; align-items: center; }
+/* Without an object detail there are no cards: the stage takes the whole row. */
+.viewer3d__layout > .viewer3d__stage:only-child { grid-column: 1 / -1; }
+.viewer3d__side { display: grid; gap: 0.6rem; min-width: 0; }
+
+.infra-node { display: grid; grid-template-columns: 100%; justify-items: start; align-content: start; gap: 2px; min-width: 0; min-height: 0; padding: 0.55rem 0.7rem; border: 1.5px solid var(--line); border-radius: 0.9rem; text-align: left; line-height: 1.25; background: var(--surface); }
+.infra-node__name { display: flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--text-muted); }
+.infra-node__value { font-weight: 600; }
+.infra-node__extra { font-size: 0.78rem; color: var(--text-muted); }
+.infra-node__state { font-size: 0.78rem; font-weight: 600; }
+.infra-node--normal .infra-node__state { color: var(--status-ok); }
+.infra-node--warning { border-color: var(--status-degraded); }
+.infra-node--warning .infra-node__state { color: var(--status-degraded); }
+.infra-node--critical, .infra-node--offline { border-color: var(--status-critical); }
+.infra-node--critical .infra-node__state, .infra-node--offline .infra-node__state { color: var(--status-critical); }
+.infra-node--idle .infra-node__state, .infra-node--unknown .infra-node__state { color: var(--text-muted); }
+.infra-node__fill { justify-self: stretch; height: 5px; margin-top: 2px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.infra-node__fill > i { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; transform: scaleX(var(--v)); transition: transform var(--duration-slow) var(--ease-standard); }
+
+/* 2D: soft glow and dot raster behind the picture, links above it, cards above the links. */
+.viewer3d__stage--flat { background: radial-gradient(rgb(95 98 112 / 0.16) 1px, transparent 1.4px) 0 0 / 14px 14px; }
+.viewer3d__glow { position: absolute; left: 50%; top: 50%; width: min(100%, 34rem); aspect-ratio: 1; translate: -50% -50%; opacity: 0.75; mask: radial-gradient(closest-side, #000 62%, transparent); }
+.viewer3d__layout { position: relative; }
+.viewer3d__layout--links { column-gap: 2.25rem; align-items: stretch; }
+.viewer3d__layout--links .viewer3d__side { align-content: space-around; }
+.viewer3d__layout--links .infra-node { position: relative; z-index: 2; }
+
+.energy { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.energy__link { --tone: #a9abb8; }
+.energy__link--active { --tone: #0fb389; }
+.energy__link--warning { --tone: #e0a100; }
+.energy__link--critical { --tone: var(--status-critical); }
+.energy__line { fill: none; stroke: var(--tone); stroke-width: 1.5; stroke-linecap: round; opacity: 0.75; transition: stroke var(--duration-slow) var(--ease-standard); }
+.energy__link--critical .energy__line { stroke-dasharray: 5 5; }
+.energy__pulse { fill: none; stroke: var(--tone); stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 3 27; filter: drop-shadow(0 0 3px var(--tone)); animation: energy 1.6s linear infinite; }
+.energy__pulse--1 { animation-duration: 2.6s; }
+.energy__pulse--3 { animation-duration: 1s; }
+.energy__pulse.is-reverse { animation-direction: reverse; }
+.energy[data-motion="paused"] .energy__pulse { animation-play-state: paused; }
+.energy__node { fill: var(--surface); stroke: var(--tone); stroke-width: 2.5; }
+.energy__end { fill: var(--tone); }
+.energy__link.is-picked .energy__line { stroke-width: 3; opacity: 1; }
+.energy__link.is-picked .energy__node { r: 7px; fill: var(--eq-bg); stroke: var(--eq); stroke-width: 3; }
+/* A falling offset moves the dashes from the equipment (path start) to the card. */
+@keyframes energy { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .energy__pulse { animation: none; } }
+
+/* Narrow card: the building first, the cards in a grid below it. */
+@container (max-width: 40rem) {
+  .viewer3d__layout { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); align-items: stretch; }
+  .viewer3d__stage { grid-column: 1 / -1; order: -1; height: clamp(15rem, 45vh, 24rem); }
+  .viewer3d__side { display: contents; }
+  .viewer3d__layout--links { column-gap: 0.6rem; }
+}
+
+/*
+ * Equipment colours. --eq (accent) and --eq-bg (soft background) are set inline
+ * from components/scene/equipment.ts, the only place the values live. They mark
+ * WHICH system is selected; its state stays in the status text and badge colours.
+ */
+.infra-node { transition: background-color var(--eq-ms) var(--ease-standard), border-color var(--eq-ms) var(--ease-standard), box-shadow var(--eq-ms) var(--ease-standard); }
+.infra-node__icon { flex: none; width: 15px; height: 15px; color: var(--eq, currentColor); }
+.infra-node__value--empty { font-weight: 500; font-size: 0.85rem; color: var(--text-muted); }
+.infra-node[aria-pressed="true"], .viewer3d button.infra-node[aria-pressed="true"]:hover:not(:disabled) { background: var(--eq-bg); border-color: var(--eq); color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--eq) 22%, transparent); }
+
+.eq-chip { display: inline-flex; align-items: center; gap: 0.35rem; transition: background-color var(--eq-ms) var(--ease-standard), border-color var(--eq-ms) var(--ease-standard); }
+.eq-chip__icon { flex: none; width: 15px; height: 15px; color: var(--eq); }
+.viewer3d .eq-chip[aria-pressed="true"], .viewer3d button.eq-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--eq-bg); border-color: var(--eq); color: var(--text); }
+
+/* Plaque slot keeps its height, so selecting or clearing never shifts the page. */
+.viewer3d__plaque { display: grid; min-height: 4.6rem; }
+.viewer3d__pick { align-self: center; margin: 0; }
+.eq-plaque { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 0.75rem; padding: 0.7rem 1rem; border: 1.5px solid var(--eq); border-radius: 14px; background: color-mix(in srgb, var(--eq-bg) 75%, var(--surface)); animation: eq-in var(--eq-ms) var(--ease-standard); }
+.eq-plaque__icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 10px; background: var(--surface); color: var(--eq); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--eq) 40%, transparent); }
+.eq-plaque__body { display: grid; gap: 0.1rem; min-width: 0; }
+.eq-plaque__name { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+.eq-plaque__value { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.15; color: var(--text); }
+.eq-plaque__meta { display: flex; flex-wrap: wrap; gap: 0.15rem 1rem; margin: 0; font-size: var(--font-size-small); color: var(--text-muted); }
+.eq-plaque__meta:empty { display: none; }
+.eq-plaque__empty { margin: 0.15rem 0 0; color: var(--text-muted); }
+.eq-plaque__status { white-space: nowrap; }
+@keyframes eq-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .viewer3d { --eq-ms: 0ms; }
+  .eq-plaque { animation: none; }
+}

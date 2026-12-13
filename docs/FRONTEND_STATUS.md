@@ -1,38 +1,45 @@
 # Frontend Status
 
-> Updated by Developer 2 after each work session.
+> Updated by Developer 2. Last update: **2026-12-13** (release day).
+> Older session logs were removed because they contradicted the current state; they are in git history (`git log -p docs/FRONTEND_STATUS.md`).
 
-## Foundation (Phase 0) — DONE
+## Current state
 
-| Item | Status |
+| Area | State |
 |---|---|
-| Vite + React + TypeScript scaffold | ✅ |
-| i18next EN + UK translations | ✅ |
-| API client (`src/api/client.ts`) | ✅ |
-| Mock data layer (`src/mocks/`) | ✅ 3 fixtures |
-| TypeScript types (`src/types/api.ts`) | ✅ |
-| Resident Dashboard skeleton | ✅ |
-| Dispatcher Dashboard skeleton | ✅ |
-| Object Analytics skeleton | ✅ |
-| Event Journal skeleton | ✅ |
-| Demo Control Panel skeleton | ✅ |
-| React Router routing | ✅ |
-| Language toggle | ✅ |
-| GitHub Actions CI | ✅ |
+| Pages: Main, Resident, Dispatcher, Analytics, Events, Demo | ✅ |
+| API 0.4.0 (rule-based anomalies, Isolation Forest), EN/UK, mock mode | ✅ |
+| Designer layout for Main and Demo, motion system, living colour field | ✅ |
+| **Digital twin on the Demo page**: 3D model or preview with animated energy links, same telemetry cards | ✅ see `3D_INTEGRATION_REPORT.md` |
+| Release checks | ✅ see `FRONTEND_RELEASE_REPORT.md` |
 
-## In Progress
+Checks on 2026-12-13: typecheck OK, lint clean, **204/204** tests, production build OK.
 
-_Nothing — waiting for Developer 2 to pick up Phase 2._
+## Not verified / open
 
-## Planned (Phase 2)
+- Residential and hospital models were checked with **intercepted test data**: backend `32d437c` has only `school-a1`, and `OBJECT_MODEL_MAPPING.md` does not exist yet. After Developer 1 pushes, confirm the ids `residential-osbb-a1` and `hospital-a1`.
+- Not checked on real phones or tablets (touch), Safari or Firefox. FPS of the 3D view was not measured. A live charging battery was not observed (direction is unit-tested).
+- `MOTION_DESIGN_REPORT.md` is not written.
 
-- [ ] Wire polling (useEffect with interval) in Resident + Dispatcher pages
-- [ ] Recharts: timeseries line chart in Analytics
-- [ ] Recharts: resource level bars / gauges
-- [ ] Alert badge component
-- [ ] Status badge component (color-coded)
-- [ ] Event Journal filters (severity, object)
-- [ ] Demo Control Panel: real-time sim_time update loop
-- [ ] Language toggle persistence and smooth switch
-- [ ] Apply designer mockups (pending design delivery)
-- [ ] Design tokens wired to CSS variables
+## For Developer 1
+
+1. Push the residential and hospital configs; if the ids differ, change `frontend/src/components/scene/modelRegistry.ts` (an unknown id still gets a model by `category`).
+2. Optional: telemetry or runtime status for HVAC, communications, the service block and the medical unit. The UI shows "no data" for them.
+3. The Isolation Forest reports "unusual readings" in the first minutes of `prolonged-outage` (score at the 0.55 threshold). Be ready to explain it, or check the threshold.
+4. Still wanted: `kind` and `reserve_level` on `ResourceState`; a structured code instead of `estimated_resource_effect`.
+
+## Agreed decisions that still apply
+
+- `speed_factor` ×60 = 1 virtual minute per real second.
+- Plan confirmation only writes to the journal; critical consumers are never shed; ML is advisory.
+- The frontend never invents backend values; missing data is shown as unavailable.
+- Optimizer demo case: `school-a1` + `prolonged-outage` + 72 h target.
+
+## Running
+
+```bash
+cd frontend
+npm ci
+npm run dev                      # real backend on :8000
+VITE_USE_MOCK=true npm run dev   # without a backend
+```

@@ -1,0 +1,31 @@
+/*
+ * Living colour field (components/scene/LivingField). The canvases are about
+ * 100 px wide and stretched here; their colours come from fieldEngine.ts.
+ */
+.living { position: absolute; inset: 0; pointer-events: none; }
+.living canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.living--card { z-index: -1; }
+
+/*
+ * RGB matrix: three dot lattices about a pixel apart. A lattice is only a
+ * mask — what shows through is the field's own colour channel, so the dots
+ * thicken, fade and change hue together with the glow.
+ */
+.living__dots { --dot: radial-gradient(circle, #000 0.9px, transparent 1.6px); position: absolute; inset: -8px; display: block; mask: var(--dot) 0 0 / 5px 5px, var(--dot) 2.5px 2.5px / 5px 5px; will-change: transform; }
+.living__dots canvas { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); }
+.living__dots--r { animation: matrix-r 11s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+.living__dots--g { animation: matrix-g 13s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+.living__dots--b { animation: matrix-b 17s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+.living__dots--r { transform: translate(-1.5px, -0.5px); }
+.living__dots--b { transform: translate(1.5px, 0.7px); }
+@keyframes matrix-r { from { transform: translate(-2.4px, -1.4px); } to { transform: translate(1.8px, 2.2px); } }
+@keyframes matrix-g { from { transform: translate(-1px, -1.6px); } to { transform: translate(3.4px, 2.8px); } }
+@keyframes matrix-b { from { transform: translate(0.6px, -0.4px); } to { transform: translate(5px, 3.6px); } }
+
+/* Demo: quiet backdrops in the corners of the workspace, never behind numbers. */
+.living--demoHead, .living--demoCorner { z-index: -1; }
+.living--demoHead { inset: 0 auto auto 0; width: min(52rem, 100%); height: 20rem; }
+.living--demoCorner { inset: auto 0 0 auto; width: min(28rem, 100%); height: 44rem; max-height: 100%; }
+/* Scheme ring: a still white raster instead of the RGB matrix. */
+/* 2D building view: a still white dot raster over the ring. */
+.living--scene::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgb(255 255 255 / 0.7) 0.9px, transparent 1.4px) 0 0 / 4px 4px; }

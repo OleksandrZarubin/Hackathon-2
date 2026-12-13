@@ -1,0 +1,364 @@
+{
+  "asset_name": "hospital",
+  "asset_version": "1.0",
+  "generated": "2026-12-13",
+  "generator": "Blender 5.3.1",
+  "file": "hospital_web.glb",
+  "lite_file": "hospital_web_lite.glb",
+  "format": "glb",
+  "units": "meters",
+  "exported_orientation": "Y-up",
+  "front_axis": "+Z",
+  "pivot": "bottom_center_of_building_footprint",
+  "pivot_note": "Bottom centre of the bounding rectangle of the main building walls at ground level. Steps, canopies, balconies and ground equipment are excluded. All components share this origin.",
+  "building_footprint_m": {
+    "x": 46.0,
+    "z": 22.0
+  },
+  "bounds_m": {
+    "min": [
+      -23.1,
+      0,
+      -11.1
+    ],
+    "max": [
+      28.1,
+      28.55,
+      14.5
+    ]
+  },
+  "dimensions_m": {
+    "x": 51.2,
+    "y": 28.55,
+    "z": 25.6
+  },
+  "triangle_count": 17954,
+  "lite_triangle_count": 9500,
+  "lite_triangle_reduction_percent": 47.1,
+  "component_count": 14,
+  "mesh_count": 44,
+  "lite_mesh_count": 41,
+  "material_count": 11,
+  "lite_material_count": 9,
+  "draw_calls": 44,
+  "lite_draw_calls": 41,
+  "texture_count": 0,
+  "file_size_bytes": 700604,
+  "lite_file_size_bytes": 347304,
+  "components": [
+    {
+      "name": "battery_room",
+      "triangles": 190,
+      "lite_triangles": 94,
+      "children": [
+        "battery_room__accent_green",
+        "battery_room__accent_yellow",
+        "battery_room__graphite",
+        "battery_room__metal",
+        "battery_room__wall_accent"
+      ],
+      "lite_children": [
+        "battery_room__accent_green",
+        "battery_room__accent_yellow",
+        "battery_room__wall",
+        "battery_room__wall_accent"
+      ]
+    },
+    {
+      "name": "building_main",
+      "triangles": 1440,
+      "lite_triangles": 1070,
+      "children": [
+        "building_main__wall",
+        "building_main__wall_accent"
+      ],
+      "lite_children": [
+        "building_main__wall",
+        "building_main__wall_accent"
+      ]
+    },
+    {
+      "name": "communication_unit",
+      "triangles": 210,
+      "lite_triangles": 138,
+      "children": [
+        "communication_unit__accent_blue",
+        "communication_unit__graphite",
+        "communication_unit__metal"
+      ],
+      "lite_children": [
+        "communication_unit__accent_blue",
+        "communication_unit__graphite",
+        "communication_unit__wall"
+      ]
+    },
+    {
+      "name": "emergency_entrance",
+      "triangles": 928,
+      "lite_triangles": 356,
+      "children": [
+        "emergency_entrance__accent_red",
+        "emergency_entrance__glass",
+        "emergency_entrance__graphite",
+        "emergency_entrance__wall",
+        "emergency_entrance__wall_accent"
+      ],
+      "lite_children": [
+        "emergency_entrance__accent_red",
+        "emergency_entrance__glass",
+        "emergency_entrance__graphite",
+        "emergency_entrance__wall",
+        "emergency_entrance__wall_accent"
+      ]
+    },
+    {
+      "name": "generator",
+      "triangles": 312,
+      "lite_triangles": 124,
+      "children": [
+        "generator__accent_yellow",
+        "generator__graphite",
+        "generator__metal",
+        "generator__wall_accent"
+      ],
+      "lite_children": [
+        "generator__accent_yellow",
+        "generator__graphite",
+        "generator__wall_accent"
+      ]
+    },
+    {
+      "name": "hvac",
+      "triangles": 2832,
+      "lite_triangles": 1092,
+      "children": [
+        "hvac__graphite",
+        "hvac__metal"
+      ],
+      "lite_children": [
+        "hvac__graphite",
+        "hvac__wall"
+      ]
+    },
+    {
+      "name": "main_entrance",
+      "triangles": 202,
+      "lite_triangles": 122,
+      "children": [
+        "main_entrance__accent_blue",
+        "main_entrance__glass",
+        "main_entrance__graphite",
+        "main_entrance__wall_accent"
+      ],
+      "lite_children": [
+        "main_entrance__accent_blue",
+        "main_entrance__glass",
+        "main_entrance__graphite",
+        "main_entrance__wall_accent"
+      ]
+    },
+    {
+      "name": "medical_technical_unit",
+      "triangles": 886,
+      "lite_triangles": 506,
+      "children": [
+        "medical_technical_unit__accent_green",
+        "medical_technical_unit__graphite",
+        "medical_technical_unit__metal",
+        "medical_technical_unit__wall",
+        "medical_technical_unit__wall_accent"
+      ],
+      "lite_children": [
+        "medical_technical_unit__accent_green",
+        "medical_technical_unit__graphite",
+        "medical_technical_unit__wall",
+        "medical_technical_unit__wall_accent"
+      ]
+    },
+    {
+      "name": "roof",
+      "triangles": 248,
+      "lite_triangles": 202,
+      "children": [
+        "roof__metal",
+        "roof__roof_membrane"
+      ],
+      "lite_children": [
+        "roof__wall",
+        "roof__wall_accent"
+      ]
+    },
+    {
+      "name": "service_core",
+      "triangles": 720,
+      "lite_triangles": 570,
+      "children": [
+        "service_core__wall_accent"
+      ],
+      "lite_children": [
+        "service_core__wall_accent"
+      ]
+    },
+    {
+      "name": "signage",
+      "triangles": 708,
+      "lite_triangles": 708,
+      "children": [
+        "signage__accent_blue",
+        "signage__graphite",
+        "signage__wall"
+      ],
+      "lite_children": [
+        "signage__accent_blue",
+        "signage__graphite",
+        "signage__wall"
+      ]
+    },
+    {
+      "name": "solar_panels",
+      "triangles": 3312,
+      "lite_triangles": 816,
+      "children": [
+        "solar_panels__graphite",
+        "solar_panels__metal",
+        "solar_panels__solar_cell"
+      ],
+      "lite_children": [
+        "solar_panels__graphite",
+        "solar_panels__solar_cell",
+        "solar_panels__wall"
+      ]
+    },
+    {
+      "name": "water_tank",
+      "triangles": 518,
+      "lite_triangles": 326,
+      "children": [
+        "water_tank__accent_blue",
+        "water_tank__metal",
+        "water_tank__wall_accent"
+      ],
+      "lite_children": [
+        "water_tank__accent_blue",
+        "water_tank__wall",
+        "water_tank__wall_accent"
+      ]
+    },
+    {
+      "name": "windows",
+      "triangles": 5448,
+      "lite_triangles": 3376,
+      "children": [
+        "windows__glass",
+        "windows__graphite"
+      ],
+      "lite_children": [
+        "windows__glass",
+        "windows__graphite"
+      ]
+    }
+  ],
+  "materials": [
+    "accent_green",
+    "accent_yellow",
+    "graphite",
+    "metal",
+    "wall_accent",
+    "wall",
+    "accent_blue",
+    "accent_red",
+    "glass",
+    "roof_membrane",
+    "solar_cell"
+  ],
+  "lite_materials": [
+    "accent_green",
+    "accent_yellow",
+    "wall",
+    "wall_accent",
+    "accent_blue",
+    "graphite",
+    "accent_red",
+    "glass",
+    "solar_cell"
+  ],
+  "infrastructure_components": {
+    "solar_panels": "present",
+    "generator": "present",
+    "battery_room": "present",
+    "water_tank": "present",
+    "pump_unit": "not_present",
+    "hvac": "present",
+    "communication_unit": "present",
+    "elevator_core": "not_present",
+    "service_core": "present",
+    "medical_technical_unit": "present"
+  },
+  "validation": {
+    "reimported_in_blender": true,
+    "y_up_verified": true,
+    "pivot_verified": true,
+    "dimensions_verified": true,
+    "mesh_names_verified": true,
+    "hierarchy_verified": true,
+    "no_external_texture_dependencies": true,
+    "lite_is_smaller": true,
+    "single_sided_no_extras": true,
+    "normals_outward": true,
+    "no_duplicate_or_degenerate_faces": true,
+    "within_35000_triangles": true,
+    "preview_fits_frame": true
+  },
+  "geometry_report": {
+    "web": {
+      "duplicate_triangles": 0,
+      "degenerate_triangles": 0,
+      "outside_rays_hit": 43370,
+      "backface_hits": {},
+      "hidden_area_m2": 172.27,
+      "total_area_m2": 5524.0,
+      "hidden_by_mesh": {
+        "battery_room": 18.98,
+        "building_main": 6.71,
+        "communication_unit": 0.04,
+        "emergency_entrance": 10.84,
+        "generator": 0.36,
+        "hvac": 8.61,
+        "main_entrance": 2.82,
+        "medical_technical_unit": 18.06,
+        "service_core": 1.62,
+        "signage": 0.96,
+        "solar_panels": 103.5,
+        "water_tank": 0.29
+      }
+    },
+    "lite": {
+      "duplicate_triangles": 0,
+      "degenerate_triangles": 0,
+      "outside_rays_hit": 43351,
+      "backface_hits": {},
+      "hidden_area_m2": 170.42,
+      "total_area_m2": 5022.7,
+      "hidden_by_mesh": {
+        "battery_room": 19.72,
+        "building_main": 5.89,
+        "communication_unit": 0.04,
+        "emergency_entrance": 12.06,
+        "generator": 0.18,
+        "hvac": 1.14,
+        "main_entrance": 3.36,
+        "medical_technical_unit": 19.16,
+        "service_core": 1.62,
+        "signage": 0.96,
+        "solar_panels": 106.12,
+        "water_tank": 0.24
+      }
+    }
+  },
+  "notes": [
+    "Every component is a named parent node; its children are single-material meshes named component__material. See reports/THREEJS_HIERARCHY_RU.md.",
+    "geometry_report: rays from outside the model; hidden_area_m2 is a sampled estimate of surface not visible from above ground level (mainly solar panel undersides and cabinet walls behind door panels).",
+    "signage is an extra mesh outside the preferred name list.",
+    "service_core is the full-height tower; medical_technical_unit is a simplified oxygen station; emergency lettering belongs to emergency_entrance."
+  ]
+}

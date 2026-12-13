@@ -1,0 +1,84 @@
+/*
+ * MOTION SYSTEM — the single place for durations, easings and shared motion.
+ * Only transform / opacity / colours / dash offsets move. Everything here
+ * collapses under prefers-reduced-motion (end of file).
+ */
+:root {
+  --duration-instant: 90ms;
+  --duration-fast: 150ms;
+  --duration-normal: 240ms;
+  --duration-slow: 420ms;
+  --duration-reveal: 620ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --stagger: 60ms;
+}
+
+/* --- Microinteractions --------------------------------------------------- */
+button, .button { transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), opacity var(--duration-fast), transform var(--duration-fast) var(--ease-standard); }
+@media (hover: hover) {
+  button:not(:disabled):hover, .button:hover { border-color: var(--text); transform: translateY(-1px); }
+  .button--primary:not(:disabled):hover { background: #2b2b2b; }
+  .button--mint:not(:disabled):hover { background: #55efc1; border-color: #55efc1; }
+  .tabs button:hover, .sort-button:hover, .lang-toggle button:hover { transform: none !important; }
+  .arrow-link:hover .arrow { transform: translate(2px, -2px); }
+}
+button:not(:disabled):active, .button:active { transform: scale(0.98); transition-duration: var(--duration-instant); }
+button[aria-busy="true"]::after { content: ""; width: 0.9em; height: 0.9em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.arrow { display: inline-block; transition: transform var(--duration-fast) var(--ease-standard); }
+input, select { transition: border-color var(--duration-fast) var(--ease-standard); }
+
+/* Chromium "customizable select": animated list, still a native control. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; justify-content: space-between; }
+  select::picker-icon { transition: rotate var(--duration-fast) var(--ease-standard); }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) { margin-top: 4px; padding: 4px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px rgb(0 0 0 / 0.1); opacity: 0; transform: translateY(-6px); transition: opacity var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard), overlay var(--duration-fast) allow-discrete, display var(--duration-fast) allow-discrete; }
+  select:open::picker(select) { opacity: 1; transform: none; }
+  @starting-style { select:open::picker(select) { opacity: 0; transform: translateY(-6px); } }
+  option { padding: var(--space-2) var(--space-3); border-radius: 8px; transition: background-color var(--duration-fast); }
+  option:hover, option:focus-visible { background: var(--surface-muted); }
+  option:checked { background: var(--brand-mint-soft); }
+}
+
+/* --- Status and value transitions --------------------------------------- */
+.card, .status-badge, .event-status, .autonomy__value { transition: border-color var(--duration-slow) var(--ease-standard), background-color var(--duration-slow) var(--ease-standard), color var(--duration-fast); }
+.level-bar__fill { transition: width var(--duration-slow) var(--ease-standard), background-color var(--duration-fast); }
+
+/* --- Entrances ----------------------------------------------------------- */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes flash { from { background-color: var(--brand-mint-soft); } }
+.page-enter { animation: fade var(--duration-slow) var(--ease-enter); }
+.page-enter > .page { animation: rise var(--duration-slow) var(--ease-enter); }
+.stagger > * { animation: rise var(--duration-slow) var(--ease-enter) backwards; animation-delay: calc(var(--i, 0) * var(--stagger)); }
+.is-new { animation: rise var(--duration-slow) var(--ease-enter), flash 1.8s var(--ease-exit); }
+tr.is-new { animation: fade var(--duration-slow) var(--ease-enter), flash 1.8s var(--ease-exit); }
+.toast { animation: rise var(--duration-normal) var(--ease-enter); transition: opacity var(--duration-normal) var(--ease-exit), transform var(--duration-normal) var(--ease-exit); }
+.toast--leaving { opacity: 0; transform: translateY(8px); }
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity var(--duration-reveal) var(--ease-enter), transform var(--duration-reveal) var(--ease-enter); transition-delay: calc(var(--i, 0) * var(--stagger)); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* Chart: only the leading dot glides to the newest sample. */
+.lead-dot { transition: cx var(--duration-normal) linear, cy var(--duration-normal) linear; }
+
+/* ML: a short pulse when a new unusual reading arrives (keyed element). */
+.pulse-once { animation: pulse 0.7s var(--ease-standard) 2; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+
+/* --- Modal --------------------------------------------------------------- */
+.modal { opacity: 0; transform: scale(0.97); transition: opacity var(--duration-normal) var(--ease-standard), transform var(--duration-normal) var(--ease-standard), overlay var(--duration-normal) allow-discrete, display var(--duration-normal) allow-discrete; }
+.modal[open] { opacity: 1; transform: none; }
+.modal::backdrop { background: rgb(20 20 30 / 0); transition: background-color var(--duration-normal), overlay var(--duration-normal) allow-discrete, display var(--duration-normal) allow-discrete; }
+.modal[open]::backdrop { background: rgb(20 20 30 / 0.35); }
+@starting-style { .modal[open] { opacity: 0; transform: scale(0.97); } .modal[open]::backdrop { background: rgb(20 20 30 / 0); } }
+
+/* --- Pausing (off-screen or paused simulation) --------------------------- */
+[data-motion="paused"], [data-motion="paused"] *, [data-motion="paused"] *::before, [data-motion="paused"] *::after { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+  .reveal { opacity: 1; transform: none; }
+}

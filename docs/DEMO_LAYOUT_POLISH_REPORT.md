@@ -48,6 +48,14 @@ Headless Chrome, real backend `origin/feature/backend` `3696754` with its traine
 
 Screenshots: `docs/media/demo-layout-{both-panels,no-left,no-right,presentation,running,plan}.png`.
 
+## Page scrolling (follow-up, same day)
+
+The side panels had `position: sticky`, `max-height` and their own scrollbar. Now they are part of the page: one page scrollbar, and the Demo header scrolls away with it (other pages keep the sticky header).
+
+Checked at 1920x1080, 1366x768, 1100x800, 820x900, 430x932, 390x844 and 360x800 with a running scenario, a plan, a comparison and a selected part, in seven panel/view/language states: no nested scroller, no horizontal overflow, no clipped or overlapping content. Mouse wheel over each column and finger swipes (also over the 3D model) scroll the page. Screenshot: `media/demo-layout-page-scroll.png`.
+
+The page is now as tall as its longest column (about 1500 px on desktop with a plan shown, about 3900 px on a phone). A collapsed panel is reopened from the button at the top of the page.
+
 ## Known limitations
 
 - **No 3D handoff yet** (`feature/demo-3d-polish` was not on origin). `equipment.ts` lists the GLB groups itself, with emoji icons and status colours. Developer 1's colour registry should replace it.

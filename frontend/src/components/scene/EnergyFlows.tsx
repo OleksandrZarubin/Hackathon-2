@@ -7,6 +7,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { InfraId, InfraNode } from "../../domain/infrastructure";
 import { useInView } from "../../hooks/motion";
+import { EQUIPMENT_OF_INFRA, equipmentStyle } from "./equipment";
 import { anchorPoint, flowLook, flowPath, type FlowLayout, type Rect } from "./flows";
 
 interface Link {
@@ -19,6 +20,7 @@ interface Link {
 interface Props {
   layout: FlowLayout;
   nodes: InfraNode[];
+  /** Link of the selected equipment: its marker takes the equipment colour, the line keeps the state colour. */
   picked: InfraId | null;
   /** Virtual time is advancing. */
   moving: boolean;
@@ -68,7 +70,7 @@ export default function EnergyFlows({ layout, nodes, picked, moving }: Props) {
         const look = flowLook(nodes.find((n) => n.id === id));
         const d = end && flowPath(anchor, end);
         return (
-          <g key={id} data-infra={id} className={`energy__link energy__link--${look.tone} ${picked === id ? "is-picked" : ""}`}>
+          <g key={id} data-infra={id} className={`energy__link energy__link--${look.tone} ${picked === id ? "is-picked" : ""}`} style={equipmentStyle(EQUIPMENT_OF_INFRA[id])}>
             {d && <path className="energy__line" d={d} />}
             {d && look.pulse > 0 && <path className={`energy__pulse energy__pulse--${look.pulse} ${look.reverse ? "is-reverse" : ""}`} d={d} />}
             {end && <circle className="energy__end" cx={end[0]} cy={end[1]} r={3} />}

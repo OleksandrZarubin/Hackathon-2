@@ -1,40 +1,54 @@
-/** Backend readings of the selected model component. */
+/**
+ * Info plaque of the selected equipment, in its accent colour (equipment.ts).
+ * Name, one main reading, a short activity, at most one extra reading, and the
+ * backend status as a separate badge: the accent never stands for "OK".
+ * Before a run nothing is shown as a reading, configured values included.
+ */
 import { useTranslation } from "react-i18next";
 import { formatQuantity } from "../../domain/format";
 import { useLocalized } from "../../i18n/localized";
-import type { ComponentInfo } from "./infrastructureBindings";
-import type { ComponentId } from "./modelRegistry";
+import { equipmentLabelKey, equipmentStyle, type EquipmentId } from "./equipment";
+import EquipmentIcon from "./EquipmentIcon";
+import type { Plaque, PlaqueStatus } from "./infrastructureBindings";
 
-export default function InfrastructureDetails({ id, info }: { id: ComponentId; info: ComponentInfo }) {
+const BADGE: Record<PlaqueStatus, string> = { normal: "ok", warning: "degraded", critical: "critical", offline: "offline", unavailable: "unknown" };
+type Row = NonNullable<Plaque["main"]>;
+
+interface Props {
+  id: EquipmentId;
+  plaque: Plaque;
+}
+
+export default function InfrastructureDetails({ id, plaque }: Props) {
   const { t } = useTranslation();
   const { lang } = useLocalized();
-  const name = t(`workspace.viewer.component.${id}`);
+  const name = t(equipmentLabelKey(id));
+  const quantity = (r: Row) => formatQuantity(r.value, r.unit, lang, t);
+  const { main, extra, activity, status, empty } = plaque;
   return (
-    <section className={`viewer3d__details viewer3d__details--${info.status}`} aria-label={name}>
-      <h3>{name}</h3>
-      <p className="viewer3d__status">{t(`workspace.viewer.status.${info.status}`)}</p>
-      <dl>
-        {info.on !== null && (
-          <div>
-            <dt>{t("workspace.viewer.row.state")}</dt>
-            <dd>{t(info.on ? "workspace.viewer.running" : "workspace.viewer.stopped")}</dd>
-          </div>
+    <section className="eq-plaque" style={equipmentStyle(id)} aria-label={name} data-equipment={id}>
+      <span className="eq-plaque__icon">
+        <EquipmentIcon id={id} />
+      </span>
+      <div className="eq-plaque__body">
+        <h3 className="eq-plaque__name">{name}</h3>
+        {empty ? (
+          <p className="eq-plaque__empty">{t(`workspace.viewer.${empty}`)}</p>
+        ) : (
+          <>
+            {main && <p className="eq-plaque__value num">{quantity(main)}</p>}
+            <p className="eq-plaque__meta">
+              {activity && <span>{t(`workspace.viewer.${activity}`)}</span>}
+              {extra && (
+                <span>
+                  {t(`workspace.viewer.row.${extra.key}`)}: <span className="num">{quantity(extra)}</span>
+                </span>
+              )}
+            </p>
+          </>
         )}
-        {info.direction && (
-          <div>
-            <dt>{t("workspace.viewer.row.mode")}</dt>
-            <dd>{t(`workspace.viewer.${info.direction}`)}</dd>
-          </div>
-        )}
-        {info.rows.map((row) => (
-          <div key={row.key}>
-            <dt>{t(`workspace.viewer.row.${row.key}`)}</dt>
-            <dd className="num">{formatQuantity(row.value, row.unit, lang, t)}</dd>
-          </div>
-        ))}
-      </dl>
-      {info.configured && <p className="muted small">{t("workspace.viewer.configured")}</p>}
-      {!info.rows.length && info.on === null && <p className="muted small">{t("workspace.viewer.noData")}</p>}
+      </div>
+      {!empty && <span className={`status-badge status-badge--${BADGE[status]} eq-plaque__status`}>{t(`workspace.viewer.status.${status}`)}</span>}
     </section>
   );
 }

@@ -40,11 +40,11 @@ Other ids use their `category`; an object with neither shows only the cards and 
 
 `building_main`, roof, windows, balconies, entrances and signage are not selectable. The list offers only groups present in the loaded file. Without a live run, storages show the configured level and say so; power readings are absent.
 
-Colours: blue = selected by the user. Amber / red = warning / critical from the backend, only during a live run. Materials are cloned before tinting and the originals restored. No blinking or animation.
+Colours: the selected part wears its own equipment colour (`components/scene/equipment.ts`), the same on the model, its card, the list chip, the info plaque and the 2D link marker. Amber / red tints on other parts = warning / critical from the backend, only during a live run; the plaque shows the status as a separate badge. Materials are cloned once per shared material before tinting and the originals restored; only the groups whose tint changed are repainted. A new highlight fades in over 200 ms (none under `prefers-reduced-motion`); no blinking. Details: `DEMO_3D_POLISH_HANDOFF.md`.
 
 ## Unified 2D / 3D view
 
-Six cards (Water, Heating, Solar panels | Grid, Generator, Battery) surround the middle area in both views; switching changes only that area (3D canvas or still preview). One component (`InfraCards`) and one view model (`domain/infrastructure.ts`), fed by the queries the page already makes: object detail (resources, alerts), telemetry and runtime services. During a run, battery charge and water come from telemetry. A missing reading says "No live data". Below 44rem of card width the building goes first and the cards form a grid. A card opens its telemetry chart and does not change the 3D selection.
+Six cards (Water, Heating, Solar panels | Grid, Generator, Battery) surround the middle area in both views; switching changes only that area (3D canvas or still preview). One component (`InfraCards`) and one view model (`domain/infrastructure.ts`), fed by the queries the page already makes: object detail (resources, alerts), telemetry and runtime services. During a run, battery charge and water come from telemetry. A missing reading says "No live data". Below 44rem of card width the building goes first and the cards form a grid. A card selects its equipment (model highlight, plaque) and opens its telemetry chart. Before a run the cards and the plaque say "Waiting for start" instead of configured values.
 
 The earlier flat scheme (`InfrastructureScene`), with its lit windows, was removed.
 

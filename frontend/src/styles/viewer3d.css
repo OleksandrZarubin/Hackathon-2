@@ -1,5 +1,5 @@
 /* Digital twin of the Demo scene card: telemetry cards around the model or its preview. */
-.viewer3d { display: grid; gap: 0.6rem; min-width: 0; container-type: inline-size; }
+.viewer3d { --eq-ms: 200ms; display: grid; gap: 0.6rem; min-width: 0; container-type: inline-size; }
 .viewer3d__bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
 .viewer3d__bar > div { display: flex; gap: 0.3rem; }
 .viewer3d [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
@@ -9,15 +9,6 @@
 .viewer3d__canvas canvas:active { cursor: grabbing; }
 .viewer3d__loading { position: absolute; inset: 0; display: grid; place-content: center; pointer-events: none; }
 .viewer3d__parts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
-.viewer3d__details { border: 2px solid var(--line); border-left: 6px solid var(--status-offline); border-radius: 14px; padding: 0.7rem 1rem; }
-.viewer3d__details--normal { border-left-color: var(--status-ok); }
-.viewer3d__details--warning { border-left-color: var(--status-degraded); }
-.viewer3d__details--critical { border-left-color: var(--status-critical); }
-.viewer3d__details h3 { margin: 0; font-size: 1rem; }
-.viewer3d__status { font-weight: 600; }
-.viewer3d__details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0; }
-.viewer3d__details dt { font-size: var(--font-size-small); color: var(--text-muted); }
-.viewer3d__details dd { margin: 0; font-weight: 600; }
 .viewer3d button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }
 .viewer3d__preview { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; }
 .viewer3d__layout { display: grid; grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr) minmax(8rem, 11rem); gap: 0.6rem; align-items: center; }
@@ -26,7 +17,7 @@
 .viewer3d__side { display: grid; gap: 0.6rem; min-width: 0; }
 
 .infra-node { display: grid; grid-template-columns: 100%; justify-items: start; align-content: start; gap: 2px; min-width: 0; min-height: 0; padding: 0.55rem 0.7rem; border: 1.5px solid var(--line); border-radius: 0.9rem; text-align: left; line-height: 1.25; background: var(--surface); }
-.infra-node__name { font-size: 0.8rem; color: var(--text-muted); }
+.infra-node__name { display: flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--text-muted); }
 .infra-node__value { font-weight: 600; }
 .infra-node__extra { font-size: 0.78rem; color: var(--text-muted); }
 .infra-node__state { font-size: 0.78rem; font-weight: 600; }
@@ -36,7 +27,6 @@
 .infra-node--critical, .infra-node--offline { border-color: var(--status-critical); }
 .infra-node--critical .infra-node__state, .infra-node--offline .infra-node__state { color: var(--status-critical); }
 .infra-node--idle .infra-node__state, .infra-node--unknown .infra-node__state { color: var(--text-muted); }
-.infra-node[aria-pressed="true"], .viewer3d button.infra-node[aria-pressed="true"]:hover:not(:disabled) { background: var(--surface); border-color: var(--text); color: var(--text); box-shadow: 0 0 0 2px var(--brand-mint); }
 .infra-node__fill { justify-self: stretch; height: 5px; margin-top: 2px; border-radius: 5px; background: var(--border); overflow: hidden; }
 .infra-node__fill > i { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; transform: scaleX(var(--v)); transition: transform var(--duration-slow) var(--ease-standard); }
 
@@ -63,7 +53,7 @@
 .energy__node { fill: var(--surface); stroke: var(--tone); stroke-width: 2.5; }
 .energy__end { fill: var(--tone); }
 .energy__link.is-picked .energy__line { stroke-width: 3; opacity: 1; }
-.energy__link.is-picked .energy__node { r: 7px; }
+.energy__link.is-picked .energy__node { r: 7px; fill: var(--eq-bg); stroke: var(--eq); stroke-width: 3; }
 /* A falling offset moves the dashes from the equipment (path start) to the card. */
 @keyframes energy { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .energy__pulse { animation: none; } }
@@ -74,4 +64,36 @@
   .viewer3d__stage { grid-column: 1 / -1; order: -1; height: clamp(15rem, 45vh, 24rem); }
   .viewer3d__side { display: contents; }
   .viewer3d__layout--links { column-gap: 0.6rem; }
+}
+
+/*
+ * Equipment colours. --eq (accent) and --eq-bg (soft background) are set inline
+ * from components/scene/equipment.ts, the only place the values live. They mark
+ * WHICH system is selected; its state stays in the status text and badge colours.
+ */
+.infra-node { transition: background-color var(--eq-ms) var(--ease-standard), border-color var(--eq-ms) var(--ease-standard), box-shadow var(--eq-ms) var(--ease-standard); }
+.infra-node__icon { flex: none; width: 15px; height: 15px; color: var(--eq, currentColor); }
+.infra-node__value--empty { font-weight: 500; font-size: 0.85rem; color: var(--text-muted); }
+.infra-node[aria-pressed="true"], .viewer3d button.infra-node[aria-pressed="true"]:hover:not(:disabled) { background: var(--eq-bg); border-color: var(--eq); color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--eq) 22%, transparent); }
+
+.eq-chip { display: inline-flex; align-items: center; gap: 0.35rem; transition: background-color var(--eq-ms) var(--ease-standard), border-color var(--eq-ms) var(--ease-standard); }
+.eq-chip__icon { flex: none; width: 15px; height: 15px; color: var(--eq); }
+.viewer3d .eq-chip[aria-pressed="true"], .viewer3d button.eq-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--eq-bg); border-color: var(--eq); color: var(--text); }
+
+/* Plaque slot keeps its height, so selecting or clearing never shifts the page. */
+.viewer3d__plaque { display: grid; min-height: 4.6rem; }
+.viewer3d__pick { align-self: center; margin: 0; }
+.eq-plaque { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 0.75rem; padding: 0.7rem 1rem; border: 1.5px solid var(--eq); border-radius: 14px; background: color-mix(in srgb, var(--eq-bg) 75%, var(--surface)); animation: eq-in var(--eq-ms) var(--ease-standard); }
+.eq-plaque__icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 10px; background: var(--surface); color: var(--eq); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--eq) 40%, transparent); }
+.eq-plaque__body { display: grid; gap: 0.1rem; min-width: 0; }
+.eq-plaque__name { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+.eq-plaque__value { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.15; color: var(--text); }
+.eq-plaque__meta { display: flex; flex-wrap: wrap; gap: 0.15rem 1rem; margin: 0; font-size: var(--font-size-small); color: var(--text-muted); }
+.eq-plaque__meta:empty { display: none; }
+.eq-plaque__empty { margin: 0.15rem 0 0; color: var(--text-muted); }
+.eq-plaque__status { white-space: nowrap; }
+@keyframes eq-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .viewer3d { --eq-ms: 0ms; }
+  .eq-plaque { animation: none; }
 }

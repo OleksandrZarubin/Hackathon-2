@@ -5,8 +5,9 @@ import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCa
 import { describe, expect, it } from "vitest";
 import type { ObjectDetail, RuntimeStateResponse, TimeSeriesChannel } from "../../types/api";
 import { fitDistance } from "./cameraFit";
-import { componentOf, paintComponents, presentComponents } from "./componentSelection";
-import { componentInfo } from "./infrastructureBindings";
+import { componentOf, paintComponents, presentComponents, setTintAmount } from "./componentSelection";
+import { EQUIPMENT_OF_INFRA, EQUIPMENT_TONES, componentOfEquipment, infraOf } from "./equipment";
+import { componentInfo, plaqueOf } from "./infrastructureBindings";
 import { COMPONENT_IDS, modelKeyFor, modelUrl, type ModelKey } from "./modelRegistry";
 
 /** Node names of a shipped GLB, read from its JSON chunk. */
@@ -19,10 +20,10 @@ function topNodes(key: ModelKey, quality: "web" | "lite"): string[] {
 function fakeModel() {
   const shared = new MeshStandardMaterial({ color: "#ffffff" });
   const root = new Group();
-  for (const name of ["generator", "building_main"]) {
+  for (const name of ["generator", "building_main", "battery_room"]) {
     const group = new Object3D();
     group.name = name;
-    group.add(new Mesh(new BoxGeometry(), shared));
+    group.add(new Mesh(new BoxGeometry(), shared), new Mesh(new BoxGeometry(), shared));
     root.add(group);
   }
   return { root, shared, mesh: (name: string) => root.getObjectByName(name)!.children[0] as Mesh };
@@ -56,7 +57,7 @@ describe("model registry", () => {
 
 describe("component selection", () => {
   it("lists only selectable groups that the model has", () => {
-    expect(presentComponents(fakeModel().root)).toEqual(["generator"]);
+    expect(presentComponents(fakeModel().root)).toEqual(["generator", "battery_room"]);
     expect(COMPONENT_IDS).not.toContain("building_main");
   });
 
@@ -79,6 +80,55 @@ describe("component selection", () => {
     paintComponents(root, {});
     expect(mesh("generator").material).toBe(shared);
     expect(disposed).toBe(1);
+  });
+
+  it("gives meshes that shared a material one shared clone", () => {
+    const { root } = fakeModel();
+    paintComponents(root, { generator: { color: "#0000ff", mix: 0.5 } });
+    const [a, b] = root.getObjectByName("generator")!.children as Mesh[];
+    expect(a.material).toBe(b.material);
+  });
+
+  it("repaints only the groups whose tint changed", () => {
+    const { root, mesh } = fakeModel();
+    const red = { color: "#ff0000", mix: 0.4 };
+    expect(paintComponents(root, { generator: red })).toEqual(["generator"]);
+    const tinted = mesh("generator").material;
+    expect(paintComponents(root, { generator: { ...red }, battery_room: { color: "#249d7d", mix: 0.5 } })).toEqual(["battery_room"]);
+    expect(mesh("generator").material).toBe(tinted);
+  });
+
+  it("switching the selection ten times leaves no clone behind", () => {
+    const { root, shared } = fakeModel();
+    let created = 0;
+    let disposed = 0;
+    const clone = shared.clone.bind(shared);
+    shared.clone = () => {
+      created++;
+      const c = clone();
+      c.addEventListener("dispose", () => disposed++);
+      return c;
+    };
+    for (let i = 0; i < 10; i++) {
+      const id = i % 2 ? "generator" : "battery_room";
+      paintComponents(root, { [id]: { color: EQUIPMENT_TONES[id].accent, mix: 0.5 } });
+    }
+    paintComponents(root, {});
+    expect(created).toBe(10);
+    expect(disposed).toBe(10);
+    root.traverse((o) => o instanceof Mesh && expect(o.material).toBe(shared));
+    expect(shared.color.getHexString()).toBe("ffffff");
+  });
+
+  it("fades a tint in from the original colour", () => {
+    const { root, mesh } = fakeModel();
+    paintComponents(root, { generator: { color: "#000000", mix: 1, glow: 0 } });
+    const m = () => mesh("generator").material as MeshStandardMaterial;
+    setTintAmount(root, ["generator"], 0);
+    expect(m().color.getHexString()).toBe("ffffff");
+    setTintAmount(root, ["generator"], 1);
+    expect(m().color.getHexString()).toBe("000000");
+    expect(() => setTintAmount(root, ["battery_room", "pump_unit"], 0.5)).not.toThrow();
   });
 
   it("ignores a tint for a group the model does not have", () => {
@@ -160,5 +210,52 @@ describe("component bindings", () => {
 
   it("works without an object detail", () => {
     expect(componentInfo("battery_room", null, [], null, false).status).toBe("unavailable");
+  });
+});
+
+describe("equipment colours", () => {
+  it("has one distinct colour per equipment and maps every card to it", () => {
+    const accents = Object.values(EQUIPMENT_TONES).map((t) => t.accent.toLowerCase());
+    expect(new Set(accents).size).toBe(accents.length);
+    for (const id of COMPONENT_IDS) expect(EQUIPMENT_TONES[id]).toBeDefined();
+    for (const [infra, eq] of Object.entries(EQUIPMENT_OF_INFRA)) expect(infraOf(eq)).toBe(infra);
+    expect(componentOfEquipment("grid")).toBeNull();
+    expect(infraOf("pump_unit")).toBeNull();
+  });
+});
+
+describe("equipment plaque", () => {
+  const battery = () => componentInfo("battery_room", detail, [channel("battery_soc_percent", "%", 84), channel("battery_temperature_c", "°C", 25), channel("battery_power_kw", "kW", -4)], null, true);
+
+  it("battery: charge first, temperature second, charging, status from the backend", () => {
+    expect(plaqueOf("battery_room", battery(), null, true)).toMatchObject({ main: { key: "charge", value: 84 }, extra: { key: "temperature", value: 25 }, activity: "charging", status: "normal", empty: null });
+  });
+
+  it("solar: power and generation", () => {
+    const info = componentInfo("solar_panels", detail, [channel("solar_power_kw", "kW", 18.4)], null, true);
+    expect(plaqueOf("solar_panels", info, null, true)).toMatchObject({ main: { value: 18.4, unit: "kW" }, activity: "generating" });
+  });
+
+  it("waits before the run even when configured levels exist", () => {
+    const water = componentInfo("water_tank", detail, [], null, false);
+    expect(water.rows.length).toBeGreaterThan(0);
+    expect(plaqueOf("water_tank", water, null, false)).toMatchObject({ main: null, empty: "waiting" });
+  });
+
+  it("says no data for parts the backend does not describe, live or not", () => {
+    const hvac = componentInfo("hvac", detail, [], runtime, true);
+    expect(plaqueOf("hvac", hvac, null, true).empty).toBe("noData");
+    expect(plaqueOf("hvac", hvac, null, false).empty).toBe("noData");
+  });
+
+  it("heating takes the reading of its card", () => {
+    const heat = { id: "heat", state: "idle", value: { value: 0, unit: "kW" }, fill: null, flow: 0, direction: "in", chart: "temperature" } as const;
+    expect(plaqueOf("hvac", null, heat, true)).toMatchObject({ main: { value: 0, unit: "kW" }, status: "normal", empty: null });
+  });
+
+  it("grid: reading and offline status from its card", () => {
+    const node = { id: "grid", state: "offline", value: null, fill: null, flow: 0, direction: "in", chart: "supply" } as const;
+    expect(plaqueOf("grid", null, node, true)).toMatchObject({ main: null, status: "offline", empty: null });
+    expect(plaqueOf("grid", null, { ...node, state: "normal", value: { value: 12, unit: "kW" } }, true)).toMatchObject({ main: { value: 12 }, status: "normal", empty: null });
   });
 });

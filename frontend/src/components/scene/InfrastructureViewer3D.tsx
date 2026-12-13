@@ -15,15 +15,19 @@ import { FLOW_LAYOUT } from "./flows";
 import InfraCards from "./InfraCards";
 import InfrastructureDetails from "./InfrastructureDetails";
 import LivingField from "./LivingField";
-import { componentInfo, type ComponentStatus } from "./infrastructureBindings";
+import { componentOfEquipment, EQUIPMENT_OF_INFRA, EQUIPMENT_TONES, equipmentLabelKey, equipmentStyle, infraOf, SELECTION_TINT, type EquipmentId } from "./equipment";
+import EquipmentIcon from "./EquipmentIcon";
+import { componentInfo, plaqueOf, type ComponentStatus } from "./infrastructureBindings";
 import { modelKeyFor, modelUrl, previewUrl, type ComponentId, type Quality } from "./modelRegistry";
 import type { Viewer } from "./viewer";
 
-/** Selection is not a state: blue means "picked", amber / red come from the backend. */
-const SELECTED = { color: "#2f5bff", mix: 0.7 };
+/**
+ * Selection is not a state: the selected part wears its own equipment colour
+ * (equipment.ts); amber / red on other parts come from the backend during a run.
+ */
 const STATE_TINT: Partial<Record<ComponentStatus, Tints[ComponentId]>> = {
-  warning: { color: "#f59e0b", mix: 0.45 },
-  critical: { color: "#dc2626", mix: 0.55 },
+  warning: { color: "#f59e0b", mix: 0.35 },
+  critical: { color: "#dc2626", mix: 0.45 },
 };
 
 function stored<T extends string>(key: string, allowed: readonly T[], otherwise: T): T {
@@ -51,11 +55,18 @@ interface Props {
   channels: TimeSeriesChannel[];
   runtime: RuntimeStateResponse | null;
   live: boolean;
+  /**
+   * Controlled selection, one state for the model, the list, the cards and
+   * the 2D links. The selected equipment is `pickedNode`'s when set (a card
+   * was picked last), else `selected`; see docs/DEMO_3D_POLISH_HANDOFF.md.
+   */
   selected: ComponentId | null;
+  /** Model click or list choice; null clears the selection. */
   onSelect: (id: ComponentId | null) => void;
   /** Card readings; used by both views. */
   nodes: InfraNode[];
   pickedNode: InfraId | null;
+  /** A card was picked: selects its equipment and opens its chart. */
   onNode: (id: InfraId, chart: InfraNode["chart"]) => void;
   /** Virtual time is advancing: the 2D pulses move. */
   moving: boolean;
@@ -121,7 +132,13 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
 
   const components = show3d && loaded?.url === url ? loaded.components : [];
   const info = (id: ComponentId) => componentInfo(id, detail, channels, runtime, live);
-  const picked = selected && components.includes(selected) ? selected : null;
+  // One selected piece of equipment, whichever control picked it.
+  const active: EquipmentId | null = pickedNode ? EQUIPMENT_OF_INFRA[pickedNode] : selected;
+  const activeComponent = active && componentOfEquipment(active);
+  const picked = activeComponent && components.includes(activeComponent) ? activeComponent : null;
+  const activeNode = active && infraOf(active);
+  const plaque = active && detail ? plaqueOf(active, activeComponent && info(activeComponent), nodes.find((n) => n.id === activeNode) ?? null, live) : null;
+  const pickCard = (id: InfraId, chart: InfraNode["chart"]) => (activeNode === id ? onSelect(null) : onNode(id, chart));
 
   const tintKey = [...components.map((id) => `${id}:${live ? info(id).status : "-"}`), picked].join();
   useEffect(() => {
@@ -131,7 +148,7 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
       const tint = live ? STATE_TINT[info(id).status] : undefined;
       if (tint) tints[id] = tint;
     }
-    if (picked) tints[picked] = SELECTED;
+    if (picked) tints[picked] = { color: EQUIPMENT_TONES[picked].accent, ...SELECTION_TINT };
     viewer.paint(tints);
     // tintKey captures everything the colours depend on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,7 +164,7 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
   // In 2D each building arranges its cards so the links to its equipment do not cross.
   const links = flat && detail ? FLOW_LAYOUT[key!] : null;
 
-  const cards = (ids: InfraId[]) => detail && <InfraCards ids={ids} nodes={nodes} picked={pickedNode} onPick={onNode} />;
+  const cards = (ids: InfraId[]) => detail && <InfraCards ids={ids} nodes={nodes} active={activeNode} live={live} onPick={pickCard} />;
 
   return (
     <div className="viewer3d">
@@ -216,18 +233,27 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
           )}
         </div>
         {cards(links?.right ?? ["grid", "generator", "battery"])}
-        {links && <EnergyFlows layout={links} nodes={nodes} picked={pickedNode} moving={moving} />}
+        {links && <EnergyFlows layout={links} nodes={nodes} picked={activeNode} moving={moving} />}
       </div>
       {show3d && (
         <>
           <p className="muted small">{t("workspace.viewer.hint")}</p>
           <ul className="viewer3d__parts" aria-label={t("workspace.viewer.components")}>
             {components.map((id) => (
-              <li key={id}>{pressed(picked === id, t(`workspace.viewer.component.${id}`), () => onSelect(picked === id ? null : id))}</li>
+              <li key={id}>
+                <button type="button" className="button--small eq-chip" style={equipmentStyle(id)} aria-pressed={picked === id} onClick={() => onSelect(picked === id ? null : id)}>
+                  <EquipmentIcon id={id} className="eq-chip__icon" />
+                  {t(equipmentLabelKey(id))}
+                </button>
+              </li>
             ))}
           </ul>
-          {picked && <InfrastructureDetails id={picked} info={info(picked)} />}
         </>
+      )}
+      {detail && (
+        <div className="viewer3d__plaque" aria-live="polite">
+          {active && plaque ? <InfrastructureDetails key={active} id={active} plaque={plaque} /> : <p className="muted small viewer3d__pick">{t("workspace.viewer.pick")}</p>}
+        </div>
       )}
     </div>
   );

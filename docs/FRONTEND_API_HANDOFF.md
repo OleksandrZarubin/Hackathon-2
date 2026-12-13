@@ -6,6 +6,53 @@
 > `/api/v1/simulation/*`; everything here is relative to
 > `http://localhost:8000`.
 
+## Phase B7 — Multi-object release (read this first if you're wiring the 3D models)
+
+**No contract change.** `contracts/openapi.json` is unchanged this phase
+— every endpoint below already worked for any `object_id`, not just
+`school-a1` (`app/registry.py` loads every file in `configs/objects/`;
+no module under `app/modules/` branches on an object id).
+
+Two new objects shipped: `residential-osbb-a1` and `hospital-a1`.
+`GET /api/v1/objects` now returns three entries. Full per-object
+resources/equipment/consumers/ML-compatibility detail and the **3D group
+↔ backend id/telemetry mapping table** (what `solar_panels`,
+`generator`, `battery_room`, `water_tank`, `hvac`, `communication_unit`,
+`service_core`, `pump_unit`, `elevator_core`, `medical_technical_unit`,
+`main_entrance`, `emergency_entrance` map to, or honestly don't) live in
+the new **`docs/OBJECT_MODEL_MAPPING.md`** — read that doc before wiring
+the GLB models, not this section.
+
+Quick facts you need right here:
+- `object_id` ↔ `model_key` is a **frontend-local convention**, not a
+  backend field: `school-a1` → `school`, `residential-osbb-a1` →
+  `residential`, `hospital-a1` → `hospital`. Keep that mapping in your
+  own registry (no backend schema change was made just to add a
+  `model_key` field).
+- Both new objects resolve the same physical roles school-a1 does (bus,
+  battery, solar, water, heat, fuel, generator) — every chart/panel that
+  already works for `school-a1` works unmodified for the other two; no
+  per-object frontend branching should be needed beyond the `model_key`
+  lookup above.
+- `GET /simulation/ml/status.active_object_compatible` will be `true`
+  for all three objects (structural check only). **Do not infer ML
+  quality from that flag for the two new objects** — the trained model
+  was only ever evaluated against `school-a1`; `docs/OBJECT_MODEL_MAPPING.md`
+  §5 has the full caveat if you want to surface it in the UI (e.g. a
+  tooltip distinguishing "model runs for this object" from "model was
+  validated for this object").
+- Real measured optimizer/forecast results differ *by object*, honestly:
+  `school-a1` → `feasible`, `residential-osbb-a1` → `partial_solution`
+  (a genuine capacity shortfall — your existing "show this honestly"
+  handling for `partial_solution` already covers it), `hospital-a1` →
+  `no_action_needed`. See `docs/MULTI_OBJECT_EXPERIMENTS.md` for the full
+  numbers. None of this requires a frontend code change — it's the same
+  `status` enum you already render.
+- `communication_unit` (all three) and `medical_technical_unit` (hospital
+  only) have **no backend telemetry at all** — no connectivity physics
+  subsystem exists, and no fictitious channel was invented for either.
+  Render those GLB groups as static geometry.
+
 ## Follow-up fixes from your B2 integration feedback (read this first)
 
 Four fixes landed on top of the B3/B4 work below, directly from your

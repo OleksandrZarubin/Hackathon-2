@@ -8,17 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.models.object_config import (
-    Consumer,
-    ConsumerDemand,
-    Dependency,
-    DependencyKind,
-    Equipment,
-    EquipmentType,
-    LocalizedText,
     ObjectConfig,
     Priority,
-    Resource,
-    ResourceKind,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

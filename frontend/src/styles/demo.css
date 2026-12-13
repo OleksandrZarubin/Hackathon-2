@@ -36,10 +36,11 @@
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .clamp--one { -webkit-line-clamp: 1; }
 
-/* Equipment: the colour dot is the backend status, the blue mark is the selection. */
+/* Equipment: the dot is the backend status; the mark and fill use the shared equipment colour (components/scene/equipment.ts). */
 .equipment { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.equipment__item { --selection: #2f5bff; width: 100%; min-height: 2.1rem; justify-content: flex-start; padding: 0.2rem 0.6rem; border-color: transparent; border-left: 4px solid transparent; font-size: var(--font-size-small); text-align: left; }
-.equipment__item[aria-pressed="true"] { border-left-color: var(--selection); background: var(--brand-mint-soft); font-weight: 600; }
+.equipment__item { width: 100%; min-height: 2.1rem; justify-content: flex-start; padding: 0.2rem 0.6rem; border-color: transparent; border-left: 4px solid transparent; font-size: var(--font-size-small); text-align: left; }
+.equipment__item[aria-pressed="true"] { border-left-color: var(--eq); background: var(--eq-bg); font-weight: 600; }
+.equipment__icon { flex: none; width: 15px; height: 15px; color: var(--eq); }
 .equipment__dot { flex: none; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--border); }
 .equipment__item--normal .equipment__dot { background: var(--status-ok); }
 .equipment__item--warning .equipment__dot { background: var(--status-degraded); }
@@ -62,10 +63,6 @@
 .workspace .freshness { margin: 0; }
 /* The twin dominates: the stage takes the height left above the key figures. */
 .workspace .viewer3d__stage { height: clamp(18rem, calc(100svh - 26rem), 46rem); }
-/* Readings of the picked part stay in one row, so the key figures remain on screen. */
-.workspace .viewer3d__details { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1.2rem; padding: 0.35rem 0.8rem; font-size: var(--font-size-small); }
-.workspace .viewer3d__details dl { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0; }
-.workspace .viewer3d__details dl > div { display: flex; gap: 0.35rem; }
 /* The equipment list and the long rotation hint are replaced by the left panel. */
 .workspace .viewer3d__parts, .workspace .viewer3d > p.muted.small { display: none; }
 

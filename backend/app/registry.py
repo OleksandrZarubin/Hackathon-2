@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import ClassVar
 
 from .models.api import (
     ObjectDetail,
@@ -29,7 +30,7 @@ CONFIGS_DIR = ROOT / "configs" / "objects"
 
 
 class ObjectRegistry:
-    _configs: dict[str, ObjectConfig] = {}
+    _configs: ClassVar[dict[str, ObjectConfig]] = {}
 
     def load(self) -> None:
         self._configs = {}

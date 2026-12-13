@@ -50,3 +50,6 @@ Thumbs.db
 .coverage
 htmlcov/
 coverage.xml
+
+# SEAC launcher runtime state (PIDs, logs)
+.seac-run/

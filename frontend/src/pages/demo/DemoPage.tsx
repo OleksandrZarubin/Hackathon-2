@@ -14,6 +14,7 @@ import { api, getApiMode } from "../../api/client";
 import { LiveAnomalyPanel } from "../../components/AnomalyPanel";
 import DataFreshness from "../../components/DataFreshness";
 import InfrastructureViewer3D from "../../components/scene/InfrastructureViewer3D";
+import { EQUIPMENT_OF_INFRA, type EquipmentId } from "../../components/scene/equipment";
 import type { ComponentId } from "../../components/scene/modelRegistry";
 import LivingField from "../../components/scene/LivingField";
 import ObjectSelector from "../../components/ObjectSelector";
@@ -76,6 +77,8 @@ export default function DemoPage() {
     const chart = component && COMPONENT_CHART[component];
     if (chart) setGroup(chart);
   };
+  /** Same rule as the viewer: a card picked last wins, otherwise the model part. */
+  const activeEquipment: EquipmentId | null = selection.node ? EQUIPMENT_OF_INFRA[selection.node] : selection.component;
   const [panels, setPanels] = useState({ left: true, right: true });
   const presenting = !panels.left && !panels.right;
   const channels = live ? (series.data ?? []) : [];
@@ -99,7 +102,7 @@ export default function DemoPage() {
           />
         </section>
         <ScenarioControl sim={sim} objectId={objectId} />
-        <EquipmentList objectId={objectId} detail={detail.data} channels={channels} runtime={runtime.data} live={live} selected={selection.component} onSelect={selectComponent} />
+        <EquipmentList objectId={objectId} detail={detail.data} channels={channels} runtime={runtime.data} live={live} active={activeEquipment} onSelect={selectComponent} />
         <MockDemoControls disabled={sim.busy !== null} onAction={(fn) => sim.act("demo", fn)} />
       </SidePanel>
 

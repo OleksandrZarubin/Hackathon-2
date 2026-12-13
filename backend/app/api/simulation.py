@@ -289,7 +289,7 @@ async def compare_strategies(
 
 @router.post("/plan/virtual-execute", response_model=VirtualExecutionResponse)
 async def virtual_execute(
-    shed_consumer_ids: list[str] = Body(..., embed=True),
+    shed_consumer_ids: list[str] = Body(..., embed=True),  # noqa: B008 — FastAPI idiom
     horizon_minutes: float | None = Body(None, embed=True),
 ) -> VirtualExecutionResponse:
     """Apply a shed set to a COPY of the live twin and report the result.
@@ -375,7 +375,7 @@ async def ml_status(history_limit: int = 200) -> MLModelStatusResponse:
 
 
 @router.post("/plan/save", response_model=SavedPlan, dependencies=[Depends(require_demo_token)])
-async def save_plan(actions: list = Body(...)) -> SavedPlan:
+async def save_plan(actions: list = Body(...)) -> SavedPlan:  # noqa: B008 — FastAPI idiom
     """Record a plan to the journal only — never changes simulator state (S-4)."""
     from ..models.api import DynamicPlanAction
     from ..simulator import sim_engine

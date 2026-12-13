@@ -1,6 +1,8 @@
 """Health check endpoint — no auth required."""
 from __future__ import annotations
-from datetime import datetime, timezone
+
+from datetime import UTC, datetime
+
 from fastapi import APIRouter
 from pydantic import BaseModel
 
@@ -15,4 +17,4 @@ class HealthResponse(BaseModel):
 
 @router.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
-    return HealthResponse(status="ok", version="0.1.0", ts=datetime.now(timezone.utc).isoformat())
+    return HealthResponse(status="ok", version="0.1.0", ts=datetime.now(UTC).isoformat())

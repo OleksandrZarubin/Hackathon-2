@@ -143,7 +143,7 @@ const en = {
       noWebgl: "3D is not available in this browser. Showing the 2D scheme.",
       loadError: "The 3D model could not be loaded. Showing the 2D scheme.",
       components: "Equipment",
-      noData: "The backend provides no data for this part.",
+      noData: "No data for this part right now.",
       configured: "Configured state, no live telemetry.",
       running: "Running",
       stopped: "Not running",

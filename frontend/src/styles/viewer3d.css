@@ -18,3 +18,4 @@
 .viewer3d__details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0; }
 .viewer3d__details dt { font-size: var(--font-size-small); color: var(--text-muted); }
 .viewer3d__details dd { margin: 0; font-weight: 600; }
+.viewer3d button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }

@@ -58,7 +58,9 @@ export function componentInfo(id: ComponentId, detail: ObjectDetail | null, chan
       info.on = service(/generator|(^|-)dg/i);
       const fuel = byKind("fuel");
       if (fuel) storage(fuel, "fuel", "fuel_remaining_l");
-      if (detail.alerts.some((a) => a.status !== "resolved" && a.type === "generator")) info.status = "critical";
+      const alerts = detail.alerts.filter((a) => a.status !== "resolved" && a.type === "generator");
+      if (alerts.some((a) => a.severity === "critical")) info.status = "critical";
+      else if (alerts.some((a) => a.severity === "warning") && info.status !== "critical") info.status = "warning";
       break;
     }
     case "battery_room": {

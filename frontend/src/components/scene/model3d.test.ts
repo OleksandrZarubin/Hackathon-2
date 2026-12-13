@@ -147,6 +147,12 @@ describe("component bindings", () => {
     expect(componentInfo("pump_unit", detail, [], runtime, false)).toMatchObject({ on: null, status: "unavailable" });
   });
 
+  it("colours the generator by the severity of its alert", () => {
+    const alerted = (severity: string) => ({ ...detail, alerts: [{ type: "generator", severity, status: "active" }] }) as unknown as ObjectDetail;
+    expect(componentInfo("generator", alerted("warning"), [], null, true).status).toBe("warning");
+    expect(componentInfo("generator", alerted("critical"), [], null, true).status).toBe("critical");
+  });
+
   it("has no data for parts the backend does not describe", () => {
     for (const id of ["hvac", "communication_unit", "medical_technical_unit", "service_core"] as const)
       expect(componentInfo(id, detail, [channel("indoor_temperature_c", "°C", 20)], runtime, true)).toEqual({ rows: [], status: "unavailable", on: null, direction: null, configured: false });

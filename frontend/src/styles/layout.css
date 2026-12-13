@@ -49,6 +49,20 @@
 .app-main--wide { max-width: none; padding: 0; }
 .app-footer { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); font-size: var(--font-size-small); }
 
+/* Demo workspace: one compact bar, the navigation is a dropdown at every width. */
+.app-header__page { margin: 0; justify-self: start; padding-left: var(--space-3); border-left: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.app-header--compact .app-header__inner { grid-template-columns: auto 1fr auto; }
+.app-header--compact .burger { display: inline-flex; position: relative; }
+.app-header--compact .app-nav { position: absolute; top: 100%; left: auto; right: 0; width: min(20rem, 100%); flex-direction: column; gap: 0; padding: var(--space-2) var(--space-4) var(--space-3); background: var(--surface); border: 2px solid var(--border); border-top: 0; border-radius: 0 0 1rem 1rem; visibility: hidden; opacity: 0; transform: translateY(-10px); transition: opacity var(--duration-normal) var(--ease-exit), transform var(--duration-normal) var(--ease-exit), visibility 0s var(--duration-normal); }
+.app-header--compact .app-nav::after { display: none; }
+.app-header--compact .app-nav a { padding: var(--space-3) 0; border-bottom: 1px solid var(--border); opacity: 1; transform: none; }
+.app-header--compact .app-nav a.active { box-shadow: inset 4px 0 0 var(--brand-mint); padding-left: var(--space-3); }
+.app-header--compact .app-nav--open { visibility: visible; opacity: 1; transform: none; transition: opacity var(--duration-normal) var(--ease-enter), transform var(--duration-normal) var(--ease-enter); }
+.app-header--compact + .app-scrim { position: fixed; inset: 60px 0 0; z-index: 15; background: rgb(20 20 30 / 0.25); }
+.app-nav__settings { justify-content: flex-start; margin-top: var(--space-2); border-color: transparent; padding-left: 0; }
+.app-nav__help { margin: var(--space-2) 0 0; }
+@media (max-width: 640px) { .app-header__page { display: none; } }
+
 .page__header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .section { margin: var(--space-4) 0; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }

@@ -1,26 +1,25 @@
-/** Cards of the Demo workspace. Each shows API data or says why there is none. */
-import { useState, type CSSProperties, type ReactNode } from "react";
+/** Sections of the Demo workspace. Each shows API data or says why there is none. */
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { getApiMode } from "../../api/client";
 import AnimatedNumber from "../../components/AnimatedNumber";
-import { AcknowledgeButton, EventIcon } from "../../components/EventBits";
+import { EventIcon } from "../../components/EventBits";
 import Modal from "../../components/Modal";
-import { AutonomyValue, OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, type PanelState } from "../../components/OptimizerPanels";
+import { AutonomyValue, OptimizationPlanPanel, PlanConfirmation, ResourceAutonomyPanel, StrategyComparisonPanel, type PanelState } from "../../components/OptimizerPanels";
 import { ErrorState } from "../../components/states";
 import TargetSelect from "../../components/TargetSelect";
 import TelemetryChart from "../../components/TelemetryChart";
-import { ML_EVENT_CODE } from "../../domain/events";
-import { formatClock, formatQuantity } from "../../domain/format";
+import { formatQuantity } from "../../domain/format";
 import { safePlan } from "../../domain/optimizer";
 import { buildChartSections, latestValue, type ChartGroup } from "../../domain/quantities";
 import { energyReserve, indoorTemperature, RESIDENT_SERVICES, resourcesByKind, serviceView, type ServiceStatus } from "../../domain/resources";
-import { useNewIds, useSlidingIndicator } from "../../hooks/motion";
 import { useEventText } from "../../hooks/useEventText";
 import type { Optimizer } from "../../hooks/useOptimizer";
 import { useLocalized } from "../../i18n/localized";
-import type { EventJournalEntry, ObjectDetail, ResourceAutonomy, RuntimeStateResponse, StrategyOutcome, TimeSeriesChannel } from "../../types/api";
+import type { EventJournalEntry, ObjectDetail, RuntimeStateResponse, StrategyOutcome, TimeSeriesChannel } from "../../types/api";
 
-// --- Metric cards ---------------------------------------------------------
+// --- Key figures: one strip under the digital twin ----------------------------
 
 export function MetricCards({ detail, channels, live }: { detail: ObjectDetail | null; channels: TimeSeriesChannel[]; live: boolean }) {
   const { t } = useTranslation();
@@ -65,8 +64,8 @@ const SERVICE_TEXT: Partial<Record<ServiceStatus, "available" | "limited" | "sto
 export function ServicesCard({ detail, runtime }: { detail: ObjectDetail | null; runtime: RuntimeStateResponse | null }) {
   const { t } = useTranslation();
   return (
-    <section className="card" aria-labelledby="ws-services">
-      <h2 id="ws-services" className="card__title">
+    <section className="demo-section" aria-labelledby="ws-services">
+      <h2 id="ws-services" className="demo-section__title">
         {t("workspace.services.title")}
       </h2>
       {detail ? (
@@ -93,36 +92,30 @@ export function ServicesCard({ detail, runtime }: { detail: ObjectDetail | null;
 
 // --- Telemetry ---------------------------------------------------------------
 
-const TABS = ["supply", "consumption", "battery", "water", "fuel", "temperature", "voltage"] as const satisfies readonly ChartGroup[];
+const GROUPS = ["supply", "consumption", "battery", "water", "fuel", "temperature", "voltage"] as const satisfies readonly ChartGroup[];
 
-export function TelemetryCard({ channels, group, onGroup, live, markers }: { channels: TimeSeriesChannel[]; group: ChartGroup; onGroup: (g: ChartGroup) => void; live: boolean; markers: number[] }) {
-  const { t, i18n } = useTranslation();
-  const tabs = useSlidingIndicator<HTMLDivElement>('[aria-selected="true"]', `${group}|${i18n.language}`);
+export function TelemetrySection({ channels, group, onGroup, live, markers }: { channels: TimeSeriesChannel[]; group: ChartGroup; onGroup: (g: ChartGroup) => void; live: boolean; markers: number[] }) {
+  const { t } = useTranslation();
   const sections = buildChartSections(channels).filter((s) => s.group === group);
-  const onKey = (e: React.KeyboardEvent) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
-    const i = (TABS.findIndex((g) => g === group) + step + TABS.length) % TABS.length;
-    onGroup(TABS[i]);
-    (e.currentTarget.children[i] as HTMLElement).focus();
-  };
   return (
-    <section className="card" aria-labelledby="ws-telemetry">
-      <h2 id="ws-telemetry" className="card__title">
-        {t("workspace.telemetry.title")}
-      </h2>
-      <div ref={tabs} className="tabs" role="tablist" aria-labelledby="ws-telemetry" onKeyDown={onKey}>
-        {TABS.map((g) => (
-          <button key={g} type="button" role="tab" id={`tab-${g}`} aria-selected={g === group} aria-controls="ws-chart" tabIndex={g === group ? 0 : -1} onClick={() => onGroup(g)}>
-            {t(`workspace.telemetry.tab.${g}`)}
-          </button>
-        ))}
+    <section className="demo-telemetry" aria-labelledby="ws-telemetry">
+      <div className="row-between">
+        <h2 id="ws-telemetry" className="demo-section__title">
+          {t("workspace.telemetry.title")}
+        </h2>
+        <select aria-label={t("workspace.telemetry.category")} value={group} onChange={(e) => onGroup(e.target.value as ChartGroup)}>
+          {GROUPS.map((g) => (
+            <option key={g} value={g}>
+              {t(`workspace.telemetry.tab.${g}`)}
+            </option>
+          ))}
+        </select>
       </div>
-      <div id="ws-chart" role="tabpanel" aria-labelledby={`tab-${group}`} key={group} className="tab-panel">
+      <div key={group} className="tab-panel">
         {sections.length ? (
-          sections.map((s) => <TelemetryChart key={s.unit} bare title={t(`charts.group.${s.group}`)} section={s} markers={markers} height={230} />)
+          sections.map((s) => <TelemetryChart key={s.unit} bare title={t(`charts.group.${s.group}`)} section={s} markers={markers} height={200} />)
         ) : (
-          <p className="muted empty-note">{t(live ? "charts.noPoints" : "workspace.scene.idle")}</p>
+          <p className="muted small">{t(live ? "charts.noPoints" : "workspace.waiting")}</p>
         )}
       </div>
       {markers.length > 0 && sections.length > 0 && <p className="muted small">{t("workspace.telemetry.events")}</p>}
@@ -130,64 +123,32 @@ export function TelemetryCard({ channels, group, onGroup, live, markers }: { cha
   );
 }
 
-// --- Journal -----------------------------------------------------------------
+// --- Alerts ------------------------------------------------------------------
 
-const JOURNAL_ROWS = 6;
-
-/** Newest entry per code with a repeat count: flapping detectors do not push real alerts out. */
-function groupByCode(events: readonly EventJournalEntry[]): { event: EventJournalEntry; count: number }[] {
-  const map = new Map<string, { event: EventJournalEntry; count: number }>();
-  for (const e of events) {
-    const g = map.get(e.code);
-    if (g) g.count++;
-    else map.set(e.code, { event: e, count: 1 });
-  }
-  return [...map.values()];
-}
-
-export function JournalCard({ events, live, runId, onChanged }: { events: EventJournalEntry[] | null; live: boolean; runId: string; onChanged: () => Promise<void> }) {
+/** The journal has its own page; here only the worst open alert and the way there. */
+export function AlertStrip({ events }: { events: EventJournalEntry[] | null }) {
   const { t } = useTranslation();
-  const { lang } = useLocalized();
   const text = useEventText();
-  const fresh = useNewIds(events?.map((e) => e.id) ?? null, runId);
-  const rows = groupByCode(events ?? []).slice(0, JOURNAL_ROWS);
+  const open = (events ?? []).filter((e) => e.status === "active" && e.severity !== "info");
+  const top = open.find((e) => e.severity === "critical") ?? open[0];
   return (
-    <section className="card" aria-labelledby="ws-journal">
-      <h2 id="ws-journal" className="card__title">
-        {t("workspace.journal.title")}
-      </h2>
-      {rows.length === 0 ? (
-        <p className="muted small">{!live ? t("workspace.journal.idle") : events ? t("workspace.journal.empty") : t("common.loading")}</p>
-      ) : (
-        <ul className="journal">
-          {rows.map(({ event: e, count }) => (
-            <li key={e.id} className={`journal__item journal__item--${e.severity} ${fresh.has(e.id) ? "is-new" : ""}`}>
-              <EventIcon code={e.code} />
-              <div>
-                <p>
-                  {text(e.code, e.message)} {count > 1 && <span className="muted">{t("workspace.journal.count", { count })}</span>}
-                </p>
-                <p className="muted small">
-                  {formatClock(new Date(e.raised_at), lang)} · {t(`eventStatus.${e.status}`)}
-                  {e.code === ML_EVENT_CODE && ` · ${t("ml.sourceMl")}`}
-                </p>
-              </div>
-              {e.severity !== "info" && <AcknowledgeButton id={e.id} status={e.status} onDone={onChanged} />}
-            </li>
-          ))}
-        </ul>
+    <div className={`alert-strip ${top ? `alert-strip--${top.severity}` : ""}`}>
+      {top && (
+        <p role="status">
+          <EventIcon code={top.code} /> <strong>{t(`common.severity.${top.severity}`)}.</strong> {text(top.code, top.message)}
+        </p>
       )}
       <Link to="/events" className="small">
-        {t("workspace.journal.all")}
+        {open.length ? t("workspace.journal.open", { count: open.length }) : t("workspace.journal.title")}
       </Link>
-    </section>
+    </div>
   );
 }
 
 // --- Forecast and optimizer -----------------------------------------------------
 
-/** Loading / error / reason, shared by the compact cards. */
-function PanelBody<T>({ state, children }: { state: PanelState<T>; children: (data: T) => ReactNode }) {
+/** Loading / error / reason, shared by the analytics sections. */
+function PanelBody<T>({ state, live, idle, children }: { state: PanelState<T>; live: boolean; idle?: string; children: (data: T) => ReactNode }) {
   const { t } = useTranslation();
   if (state.data) return <>{children(state.data)}</>;
   if (state.loading)
@@ -197,37 +158,31 @@ function PanelBody<T>({ state, children }: { state: PanelState<T>; children: (da
       </p>
     );
   if (state.error) return <ErrorState error={state.error} inline />;
-  return <p className="muted small">{state.reason ?? t("common.unavailable")}</p>;
+  // Demo data keeps its own reason: it must not read as "just not started yet".
+  if (!live && getApiMode() !== "mock") return <p className="muted small">{t("workspace.waiting")}</p>;
+  return <p className="muted small">{(live && getApiMode() !== "mock" ? idle : undefined) ?? state.reason ?? t("common.unavailable")}</p>;
 }
 
-/** Share of the horizon that is covered; "beyond the horizon" fills the bar. */
-const coverage = (a: ResourceAutonomy, horizonMinutes: number) => (a.horizon_exceeded ? 1 : typeof a.hours === "number" ? Math.min((a.hours * 60) / horizonMinutes, 1) : 0);
-
-function Bar({ value, tone }: { value: number; tone?: "accent" | "low" }) {
-  return (
-    <span className={`bar ${tone ? `bar--${tone}` : ""}`} aria-hidden="true">
-      <i style={{ "--v": value } as CSSProperties} />
-    </span>
-  );
+interface AnalyticsProps {
+  opt: Optimizer;
+  live: boolean;
 }
 
-export function AutonomyCard({ opt }: { opt: Optimizer }) {
+export function AutonomySection({ opt, live }: AnalyticsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
-    <section className="card" aria-labelledby="ws-autonomy">
-      <h2 id="ws-autonomy" className="card__title">
+    <section className="demo-section" aria-labelledby="ws-autonomy">
+      <h2 id="ws-autonomy" className="demo-section__title" title={t("workspace.autonomy.note")}>
         {t("workspace.autonomy.title")}
       </h2>
-      <PanelBody state={opt.forecast}>
+      <PanelBody state={opt.forecast} live={live}>
         {({ metrics: m }) => (
           <>
-            <p className="hero-card__value">
+            <p className="demo-autonomy">
               <AutonomyValue value={m.overall} horizonMinutes={m.horizon_minutes} />
             </p>
             {m.limiting_factor && <p>{t("workspace.autonomy.limiting", { name: t(`forecast.subsystem.${m.limiting_factor}`) })}</p>}
-            <p className="muted small">{t("workspace.autonomy.note")}</p>
-            <Bar value={coverage(m.overall, m.horizon_minutes)} tone={m.limiting_factor ? "low" : undefined} />
             <button type="button" className="button--small" onClick={() => setOpen(true)}>
               {t("workspace.autonomy.details")}
             </button>
@@ -235,57 +190,23 @@ export function AutonomyCard({ opt }: { opt: Optimizer }) {
         )}
       </PanelBody>
       <Modal open={open} onClose={() => setOpen(false)} title={t("workspace.autonomy.title")}>
+        <p className="muted small">{t("workspace.autonomy.note")}</p>
         <ResourceAutonomyPanel state={opt.forecast} />
       </Modal>
     </section>
   );
 }
 
-export function StrategyCard({ opt }: { opt: Optimizer }) {
-  const { t } = useTranslation();
-  const { lang } = useLocalized();
-  const row = (o: StrategyOutcome, i: number) => (
-    <li key={o.strategy} style={{ "--i": i } as CSSProperties}>
-      <div className="row-between">
-        <span className="muted">{t(`optimizer.strategyName.${o.strategy}`)}</span>
-        <AutonomyValue value={o.metrics.overall} horizonMinutes={o.metrics.horizon_minutes} />
-      </div>
-      <Bar value={coverage(o.metrics.overall, o.metrics.horizon_minutes)} tone={o.strategy === "C" ? "accent" : undefined} />
-      <span className={`small ${o.metrics.unserved_critical_kwh > 0 ? "text-critical" : "muted"}`}>{t("workspace.strategy.unserved", { value: formatQuantity(o.metrics.unserved_critical_kwh, "kWh", lang, t) })}</span>
-    </li>
-  );
-  return (
-    <section className="card" aria-labelledby="ws-strategy">
-      <h2 id="ws-strategy" className="card__title">
-        {t("optimizer.strategies")}
-      </h2>
-      <PanelBody state={opt.comparison}>
-        {(c) => (
-          <>
-            <ul className="strategies stagger">{c.outcomes.map(row)}</ul>
-            <p className="muted small">{t("workspace.strategy.note")}</p>
-          </>
-        )}
-      </PanelBody>
-      {opt.enabled && (
-        <button type="button" disabled={opt.comparison.loading} aria-busy={opt.comparison.loading} onClick={() => void opt.compare()}>
-          {t("optimizer.compare")}
-        </button>
-      )}
-    </section>
-  );
-}
-
-export function PlanCard({ opt }: { opt: Optimizer }) {
+export function PlanSection({ opt, live }: AnalyticsProps) {
   const { t } = useTranslation();
   const { lang, loc } = useLocalized();
   const [open, setOpen] = useState(false);
   return (
-    <section className="card" aria-labelledby="ws-plan">
-      <h2 id="ws-plan" className="card__title">
+    <section className="demo-section" aria-labelledby="ws-plan">
+      <h2 id="ws-plan" className="demo-section__title">
         {t("workspace.plan.title")}
       </h2>
-      <PanelBody state={opt.plan}>
+      <PanelBody state={opt.plan} live={live} idle={t("workspace.plan.idle")}>
         {(plan) => {
           const shed = safePlan(plan.actions).actions.filter((a) => a.action === "shed");
           return (
@@ -295,13 +216,14 @@ export function PlanCard({ opt }: { opt: Optimizer }) {
               </p>
               {plan.status === "partial_solution" && <p className="text-warning small">{t("optimizer.partialWarning")}</p>}
               {shed.length ? (
-                <ol className="plain-list stagger">
-                  {shed.map((a, i) => (
-                    <li key={a.consumer_id} style={{ "--i": i } as CSSProperties}>
-                      {t("optimizer.recommendShed", { name: loc(opt.consumerNames[a.consumer_id]) || a.consumer_id, saving: formatQuantity(a.estimated_power_saving_kw, "kW", lang, t) })}
-                    </li>
-                  ))}
-                </ol>
+                <details>
+                  <summary>{t("workspace.plan.count", { count: shed.length })}</summary>
+                  <ul className="plain-list small">
+                    {shed.map((a) => (
+                      <li key={a.consumer_id}>{t("optimizer.recommendShed", { name: loc(opt.consumerNames[a.consumer_id]) || a.consumer_id, saving: formatQuantity(a.estimated_power_saving_kw, "kW", lang, t) })}</li>
+                    ))}
+                  </ul>
+                </details>
               ) : (
                 <p className="muted small">{t("optimizer.noRecommendations")}</p>
               )}
@@ -323,9 +245,49 @@ export function PlanCard({ opt }: { opt: Optimizer }) {
           </button>
         </div>
       )}
-      <PlanConfirmation bare plan={opt.enabled ? opt.plan.data : null} />
+      {opt.enabled && opt.plan.data && <PlanConfirmation bare plan={opt.plan.data} />}
       <Modal open={open} onClose={() => setOpen(false)} title={t("workspace.plan.title")}>
         <OptimizationPlanPanel state={opt.plan} consumerNames={opt.consumerNames} />
+      </Modal>
+    </section>
+  );
+}
+
+export function StrategySection({ opt, live }: AnalyticsProps) {
+  const { t } = useTranslation();
+  const { lang } = useLocalized();
+  const [open, setOpen] = useState(false);
+  const row = (o: StrategyOutcome) => (
+    <li key={o.strategy} className={o.strategy === "C" ? "strategies__seac" : undefined}>
+      <div className="row-between">
+        <span>{t(`optimizer.strategyName.${o.strategy}`)}</span>
+        <AutonomyValue value={o.metrics.overall} horizonMinutes={o.metrics.horizon_minutes} />
+      </div>
+      {o.metrics.unserved_critical_kwh > 0 && <span className="small text-critical">{t("workspace.strategy.unserved", { value: formatQuantity(o.metrics.unserved_critical_kwh, "kWh", lang, t) })}</span>}
+    </li>
+  );
+  return (
+    <section className="demo-section" aria-labelledby="ws-strategy">
+      <h2 id="ws-strategy" className="demo-section__title" title={t("workspace.strategy.note")}>
+        {t("optimizer.strategies")}
+      </h2>
+      <PanelBody state={opt.comparison} live={live} idle={t("workspace.strategy.idle")}>
+        {(c) => (
+          <>
+            <ul className="strategies">{c.outcomes.map(row)}</ul>
+            <button type="button" className="button--small" onClick={() => setOpen(true)}>
+              {t("workspace.details")}
+            </button>
+          </>
+        )}
+      </PanelBody>
+      {opt.enabled && (
+        <button type="button" disabled={opt.comparison.loading} aria-busy={opt.comparison.loading} onClick={() => void opt.compare()}>
+          {t("optimizer.compare")}
+        </button>
+      )}
+      <Modal open={open} onClose={() => setOpen(false)} title={t("optimizer.strategies")}>
+        <StrategyComparisonPanel state={opt.comparison} />
       </Modal>
     </section>
   );

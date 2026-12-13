@@ -16,10 +16,11 @@ import { ErrorState } from "./states";
 const HISTORY = 120;
 
 /** Loads the ML status while mounted; mock mode has no ML endpoint. */
-export function LiveAnomalyPanel({ scope }: { scope: string }) {
+export function LiveAnomalyPanel({ scope, active = true, compact }: { scope: string; active?: boolean; compact?: boolean }) {
   const caps = useApiQuery(getCapabilities, []);
   const ml = useApiQuery(() => api.getMlStatus(HISTORY), [scope], { pollMs: POLL.events, enabled: !!caps.data?.ml });
-  return <AnomalyPanel status={ml.data} loading={caps.loading || ml.loading} error={ml.error} unsupported={caps.data?.ml === false} />;
+  // `active` false: the latest score belongs to another object, so it is not shown.
+  return <AnomalyPanel status={active ? ml.data : null} loading={active && (caps.loading || ml.loading)} error={active ? ml.error : null} unsupported={caps.data?.ml === false} compact={compact} />;
 }
 
 interface Props {
@@ -28,11 +29,13 @@ interface Props {
   error?: unknown;
   /** Data source without an ML endpoint (mock). */
   unsupported?: boolean;
+  /** Demo side panel: no card frame, meter and history on demand. */
+  compact?: boolean;
 }
 
 const finite = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 
-export default function AnomalyPanel({ status, loading, error, unsupported }: Props) {
+export default function AnomalyPanel({ status, loading, error, unsupported, compact }: Props) {
   const { t } = useTranslation();
   const { lang } = useLocalized();
   const title = t("ml.title");
@@ -55,17 +58,8 @@ export default function AnomalyPanel({ status, loading, error, unsupported }: Pr
     if (!finite(score)) return <Unavailable text={t("ml.idle")} />;
     const unusual = !!status.current_is_anomaly;
     const last = status.score_history.findLast((p) => p.is_anomaly && finite(p.ts_minute));
-    return (
+    const history = (
       <>
-        <p className="row-between">
-          <span className="muted">{t("ml.score")}</span>
-          <span key={String(unusual)} className={`status-badge status-badge--${unusual ? "degraded" : "ok"} ${unusual ? "pulse-once" : ""}`}>
-            <span aria-hidden="true">{unusual ? "!" : "✓"}</span> {t(unusual ? "ml.unusual" : "ml.typical")}
-          </span>
-        </p>
-        <p className="hero-card__value">
-          <AnimatedNumber value={score} format={(v) => formatNumber(v, lang, 2)} />
-        </p>
         <div className={`ml-meter ${unusual ? "ml-meter--unusual" : ""}`} role="img" aria-label={`${t("ml.score")}: ${formatNumber(score, lang, 2)}`}>
           <span className="ml-meter__fill" style={{ "--v": clamp(score) } as React.CSSProperties} />
           {finite(threshold) && <span className="ml-meter__threshold" style={{ "--v": clamp(threshold) } as React.CSSProperties} />}
@@ -79,11 +73,39 @@ export default function AnomalyPanel({ status, loading, error, unsupported }: Pr
         <ScoreHistory points={status.score_history} threshold={finite(threshold) ? threshold : null} />
       </>
     );
+    return (
+      <>
+        <p className="row-between">
+          <span className="muted">{t("ml.score")}</span>
+          <span key={String(unusual)} className={`status-badge status-badge--${unusual ? "degraded" : "ok"} ${unusual ? "pulse-once" : ""}`}>
+            <span aria-hidden="true">{unusual ? "!" : "✓"}</span> {t(unusual ? "ml.unusual" : "ml.typical")}
+          </span>
+        </p>
+        <p className="hero-card__value">
+          <AnimatedNumber value={score} format={(v) => formatNumber(v, lang, 2)} />
+        </p>
+        {compact ? (
+          <>
+            {finite(threshold) && (
+              <p className="muted small">
+                {t("ml.threshold")}: {formatNumber(threshold, lang, 2)}
+              </p>
+            )}
+            <details>
+              <summary>{t("workspace.details")}</summary>
+              {history}
+            </details>
+          </>
+        ) : (
+          history
+        )}
+      </>
+    );
   };
 
   return (
-    <section className="card" aria-label={title}>
-      <h3 className="card__title">{title}</h3>
+    <section className={compact ? "demo-section" : "card"} aria-label={title}>
+      <h3 className={compact ? "demo-section__title" : "card__title"}>{title}</h3>
       {body()}
       <p className="muted small">{t("ml.advisory")}</p>
     </section>

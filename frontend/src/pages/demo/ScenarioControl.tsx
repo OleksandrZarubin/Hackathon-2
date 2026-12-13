@@ -25,9 +25,9 @@ export default function ScenarioControl({ sim, objectId }: { sim: Simulation; ob
   const state = auto ? "running" : running ? "paused" : status?.scenario_id ? "stopped" : "idle";
 
   return (
-    <section className="card" aria-labelledby="ws-controls">
+    <section className="demo-section" aria-labelledby="ws-controls">
       <div className="card__header">
-        <h2 id="ws-controls" className="card__title">
+        <h2 id="ws-controls" className="demo-section__title">
           {t("demo.controls")}
         </h2>
         {status && (
@@ -55,9 +55,13 @@ export default function ScenarioControl({ sim, objectId }: { sim: Simulation; ob
       ) : (
         <LoadingState />
       )}
-      {description && <p className="muted small">{description}</p>}
+      {description && (
+        <p className="muted small clamp" title={description}>
+          {description}
+        </p>
+      )}
 
-      <div className="field">
+      <div className="field" title={t("demo.speedHelp")}>
         <label htmlFor="demo-speed">{t("demo.speed")}</label>
         <select id="demo-speed" value={speed} disabled={!idle} onChange={(e) => sim.setSpeed(Number(e.target.value))}>
           {(SPEEDS.includes(speed) ? SPEEDS : [speed, ...SPEEDS]).map((f) => (
@@ -66,7 +70,7 @@ export default function ScenarioControl({ sim, objectId }: { sim: Simulation; ob
             </option>
           ))}
         </select>
-        <span className="muted small">{t("demo.speedHint")}</span>
+        <span className="muted small">{speed >= 60 ? t("demo.speedHint", { speed, value: formatNumber(speed / 60, lang) }) : t("demo.speedHintSlow", { speed })}</span>
       </div>
 
       <div className="run-buttons">
@@ -83,6 +87,9 @@ export default function ScenarioControl({ sim, objectId }: { sim: Simulation; ob
             {t("demo.resume")}
           </button>
         )}
+        <button type="button" disabled={!idle || !running} aria-busy={busy === "stop"} onClick={sim.stop}>
+          {t("demo.stop")}
+        </button>
         <button type="button" disabled={!idle} aria-busy={busy === "reset"} onClick={sim.reset}>
           {t("demo.reset")}
         </button>
@@ -98,9 +105,6 @@ export default function ScenarioControl({ sim, objectId }: { sim: Simulation; ob
       <details>
         <summary>{t("workspace.more")}</summary>
         <div className="more">
-          <button type="button" disabled={!idle || !running} aria-busy={busy === "stop"} onClick={sim.stop}>
-            {t("demo.stop")}
-          </button>
           <p className="muted small">{t("demo.manualAdvance")}</p>
           <div className="inline-form">
             <div className="field">

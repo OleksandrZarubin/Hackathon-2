@@ -15,6 +15,10 @@
 
 Checks on 2026-12-13: typecheck OK, lint clean, **204/204** tests, production build OK.
 
+## Demo layout polish (branch `feature/demo-layout-polish`, not merged)
+
+Three-area Demo workspace with collapsible panels; 210/210 tests, checked in a browser against backend `3696754`. See `DEMO_LAYOUT_POLISH_REPORT.md`.
+
 ## Not verified / open
 
 - Residential and hospital models were checked with **intercepted test data**: backend `32d437c` has only `school-a1`, and `OBJECT_MODEL_MAPPING.md` does not exist yet. After Developer 1 pushes, confirm the ids `residential-osbb-a1` and `hospital-a1`.

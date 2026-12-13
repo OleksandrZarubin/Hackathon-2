@@ -1,5 +1,5 @@
 /**
- * Demo workspace (design/demo): scenario control, infrastructure scheme,
+ * Demo workspace (design/demo): scenario control, 3D digital twin (2D scheme as fallback),
  * telemetry, forecast, optimizer, journal and ML for one object.
  * Operator only; hidden in public mode (the backend must authorize the
  * simulation endpoints — hiding is not a security boundary).
@@ -13,6 +13,8 @@ import { api } from "../../api/client";
 import { LiveAnomalyPanel } from "../../components/AnomalyPanel";
 import DataFreshness from "../../components/DataFreshness";
 import InfrastructureScene from "../../components/scene/InfrastructureScene";
+import InfrastructureViewer3D from "../../components/scene/InfrastructureViewer3D";
+import type { ComponentId } from "../../components/scene/modelRegistry";
 import LivingField from "../../components/scene/LivingField";
 import ObjectSelector from "../../components/ObjectSelector";
 import { ErrorState, LoadingState } from "../../components/states";
@@ -61,6 +63,12 @@ export default function DemoPage() {
   const runtime = useApiQuery(() => api.getRuntimeState(), [objectId, runId], { pollMs: POLL.live, enabled: live });
   const events = useApiQuery(() => api.listEvents({ simulation_run_id: s?.simulation_run_id ?? undefined, limit: 500 }), [runId], { pollMs: POLL.events, enabled: live });
 
+  // The scene card stays mounted across objects and runs: one WebGL context.
+  const [group, setGroup] = useState<ChartGroup>("supply");
+  const [picked, setPicked] = useState<{ scope: string; node: InfraId | null; component: ComponentId | null }>({ scope: "", node: null, component: null });
+  const scope = `${objectId}|${runId}`;
+  const selection = picked.scope === scope ? picked : { scope, node: null, component: null };
+
   return (
     <section className="page workspace">
       <LivingField variant="demoHead" />
@@ -83,19 +91,36 @@ export default function DemoPage() {
           disabled={sim.running}
         />
       </div>
+      <SceneCard
+        objectId={objectId}
+        runId={runId}
+        live={live}
+        detail={detail.data}
+        channels={live ? (series.data ?? []) : []}
+        runtime={runtime.data}
+        moving={sim.auto}
+        problem={detail.error ? <ErrorState error={detail.error} onRetry={detail.refresh} inline={!!detail.data} /> : !detail.data && (detail.loading || objects.loading) ? <LoadingState /> : objects.error && !objects.data ? <ErrorState error={objects.error} onRetry={objects.refresh} /> : null}
+        title={loc(detail.data?.name)}
+        footer={<DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale || series.isStale} pollMs={detail.pollMs} />}
+        selection={selection}
+        onNode={(node, chart) => (setPicked({ scope, node, component: null }), setGroup(chart))}
+        onComponent={(component) => {
+          setPicked({ scope, node: null, component });
+          const chart = component && COMPONENT_CHART[component];
+          if (chart) setGroup(chart);
+        }}
+      />
       <Workspace
-        key={`${objectId}|${runId}`}
+        key={scope}
+        group={group}
+        onGroup={(g) => (setPicked({ scope, node: null, component: null }), setGroup(g))}
         runId={runId}
         live={live}
         detail={detail.data}
         channels={live ? (series.data ?? []) : []}
         runtime={runtime.data}
         events={live ? events.data : null}
-        moving={sim.auto}
         onJournalChanged={events.refresh}
-        problem={detail.error ? <ErrorState error={detail.error} onRetry={detail.refresh} inline={!!detail.data} /> : !detail.data && (detail.loading || objects.loading) ? <LoadingState /> : objects.error && !objects.data ? <ErrorState error={objects.error} onRetry={objects.refresh} /> : null}
-        title={loc(detail.data?.name)}
-        footer={<DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale || series.isStale} pollMs={detail.pollMs} />}
       />
       <div className="workspace__left">
         <ScenarioControl sim={sim} objectId={objectId} />
@@ -106,28 +131,85 @@ export default function DemoPage() {
   );
 }
 
+/** Telemetry tab with the history of a 3D component. */
+const COMPONENT_CHART: Partial<Record<ComponentId, ChartGroup>> = {
+  solar_panels: "supply",
+  generator: "fuel",
+  battery_room: "battery",
+  water_tank: "water",
+  pump_unit: "water",
+};
+
+interface SceneCardProps {
+  objectId: string;
+  runId: string;
+  live: boolean;
+  detail: ObjectDetail | null;
+  channels: TimeSeriesChannel[];
+  runtime: RuntimeStateResponse | null;
+  moving: boolean;
+  problem: React.ReactNode;
+  title: string;
+  footer: React.ReactNode;
+  selection: { node: InfraId | null; component: ComponentId | null };
+  onNode: (id: InfraId, chart: ChartGroup) => void;
+  onComponent: (id: ComponentId | null) => void;
+}
+
+function SceneCard({ objectId, runId, live, detail, channels, runtime, moving, problem, title, footer, selection, onNode, onComponent }: SceneCardProps) {
+  const { t } = useTranslation();
+  const state = sceneState(detail, live);
+  const nodes = useMemo(() => (detail ? infrastructureNodes(detail, channels, runtime, live) : []), [detail, channels, runtime, live]);
+  const scheme = detail && (
+    <InfrastructureScene key={`${objectId}|${runId}`} nodes={nodes} state={state} served={servedShare(channels, live)} moving={moving} picked={selection.node} onPick={(n) => onNode(n.id, n.chart)} />
+  );
+
+  return (
+    <section className={`card workspace__scene workspace__scene--${state}`} aria-labelledby="scene-title">
+      <div className="card__header">
+        <div>
+          <h2 id="scene-title" className="card__title">
+            {t("workspace.scene.title")}
+            {title && ` · ${title}`}
+          </h2>
+          <p className="muted small">{live ? (moving ? t("workspace.scene.hint") : t("workspace.scene.paused")) : t("workspace.scene.idle")}</p>
+        </div>
+        <span className={`scene-state scene-state--${state}`} role="status">
+          {t(`workspace.scene.state.${state}`)}
+        </span>
+      </div>
+      {problem}
+      <InfrastructureViewer3D
+        objectId={objectId}
+        category={detail?.category}
+        detail={detail}
+        channels={channels}
+        runtime={runtime}
+        live={live}
+        selected={selection.component}
+        onSelect={onComponent}
+        fallback={scheme}
+      />
+      {detail && footer}
+    </section>
+  );
+}
+
 interface WorkspaceProps {
+  group: ChartGroup;
+  onGroup: (group: ChartGroup) => void;
   runId: string;
   live: boolean;
   detail: ObjectDetail | null;
   channels: TimeSeriesChannel[];
   runtime: RuntimeStateResponse | null;
   events: EventJournalEntry[] | null;
-  moving: boolean;
   onJournalChanged: () => Promise<void>;
-  problem: React.ReactNode;
-  title: string;
-  footer: React.ReactNode;
 }
 
 /** Everything that belongs to one object and run; remounted (keyed) when either changes. */
-function Workspace({ runId, live, detail, channels, runtime, events, moving, onJournalChanged, problem, title, footer }: WorkspaceProps) {
-  const { t } = useTranslation();
-  const [group, setGroup] = useState<ChartGroup>("supply");
-  const [picked, setPicked] = useState<InfraId | null>(null);
+function Workspace({ group, onGroup, runId, live, detail, channels, runtime, events, onJournalChanged }: WorkspaceProps) {
   const opt = useOptimizer(runId, live, runtime);
-  const state = sceneState(detail, live);
-  const nodes = useMemo(() => (detail ? infrastructureNodes(detail, channels, runtime, live) : []), [detail, channels, runtime, live]);
   const markers = useMemo(() => {
     const minutes = (events ?? []).filter((e) => e.severity !== "info").map((e) => eventMinute(e.raised_at, channels));
     return [...new Set(minutes.filter((m) => m !== null))];
@@ -136,25 +218,8 @@ function Workspace({ runId, live, detail, channels, runtime, events, moving, onJ
   return (
     <>
       <MetricCards detail={detail} channels={channels} live={live} />
-      <section className={`card workspace__scene workspace__scene--${state}`} aria-labelledby="scene-title">
-        <div className="card__header">
-          <div>
-            <h2 id="scene-title" className="card__title">
-              {t("workspace.scene.title")}
-              {title && ` · ${title}`}
-            </h2>
-            <p className="muted small">{live ? (moving ? t("workspace.scene.hint") : t("workspace.scene.paused")) : t("workspace.scene.idle")}</p>
-          </div>
-          <span className={`scene-state scene-state--${state}`} role="status">
-            {t(`workspace.scene.state.${state}`)}
-          </span>
-        </div>
-        {problem}
-        {detail && <InfrastructureScene nodes={nodes} state={state} served={servedShare(channels, live)} moving={moving} picked={picked} onPick={(n) => (setPicked(n.id), setGroup(n.chart))} />}
-        {detail && footer}
-      </section>
       <div className="workspace__bottom">
-        <TelemetryCard channels={channels} group={group} onGroup={(g) => (setPicked(null), setGroup(g))} live={live} markers={markers} />
+        <TelemetryCard channels={channels} group={group} onGroup={onGroup} live={live} markers={markers} />
         <JournalCard events={events} live={live} runId={runId} onChanged={onJournalChanged} />
       </div>
       <div className="workspace__right">

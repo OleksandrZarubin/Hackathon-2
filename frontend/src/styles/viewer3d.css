@@ -1,0 +1,20 @@
+/* 3D view of the Demo scene card. */
+.viewer3d { display: grid; gap: 0.6rem; min-width: 0; }
+.viewer3d__bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.viewer3d__bar > div { display: flex; gap: 0.3rem; }
+.viewer3d [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.viewer3d__stage { position: relative; height: clamp(20rem, 60vh, 40rem); border-radius: 16px; background: radial-gradient(70% 60% at 50% 70%, rgb(175 200 254 / 0.3), transparent 70%), radial-gradient(50% 45% at 25% 30%, rgb(114 253 211 / 0.22), transparent 70%); }
+.viewer3d__canvas { position: absolute; inset: 0; overflow: hidden; }
+.viewer3d__canvas canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.viewer3d__canvas canvas:active { cursor: grabbing; }
+.viewer3d__loading { position: absolute; inset: 0; display: grid; place-content: center; pointer-events: none; }
+.viewer3d__parts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.viewer3d__details { border: 2px solid var(--line); border-left: 6px solid var(--status-offline); border-radius: 14px; padding: 0.7rem 1rem; }
+.viewer3d__details--normal { border-left-color: var(--status-ok); }
+.viewer3d__details--warning { border-left-color: var(--status-degraded); }
+.viewer3d__details--critical { border-left-color: var(--status-critical); }
+.viewer3d__details h3 { margin: 0; font-size: 1rem; }
+.viewer3d__status { font-weight: 600; }
+.viewer3d__details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0; }
+.viewer3d__details dt { font-size: var(--font-size-small); color: var(--text-muted); }
+.viewer3d__details dd { margin: 0; font-weight: 600; }

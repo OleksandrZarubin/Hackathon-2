@@ -27,10 +27,11 @@ const nodes: InfraNode[] = [
 ];
 
 function view(objectId: string, onSelect = vi.fn(), onNode = vi.fn()) {
-  return <InfrastructureViewer3D objectId={objectId} detail={{} as never} channels={[]} runtime={null} live={false} selected={null} onSelect={onSelect} nodes={nodes} pickedNode={null} onNode={onNode} />;
+  return <InfrastructureViewer3D objectId={objectId} detail={{} as never} channels={[]} runtime={null} live={false} selected={null} onSelect={onSelect} nodes={nodes} pickedNode={null} onNode={onNode} moving />;
 }
 const preview = () => screen.queryByRole("img", { name: /Зображення/ });
-const cards = () => screen.getAllByRole("group", { name: "Показники" }).map((g) => g.textContent).join("|");
+/** Card texts by id: the 2D view arranges the same cards differently. */
+const cards = () => [...document.querySelectorAll("[data-infra]:not(g)")].map((c) => `${c.getAttribute("data-infra")}:${c.textContent}`).sort().join("|");
 
 beforeEach(() => {
   vi.stubGlobal("WebGL2RenderingContext", class {});
@@ -122,6 +123,19 @@ describe("InfrastructureViewer3D", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Акумулятор.*21%/ }));
     expect(onNode).toHaveBeenCalledWith("battery", "battery");
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("draws six connections in 2D only, coloured by state", async () => {
+    render(view("school-a1"));
+    await screen.findByRole("button", { name: "Генератор" });
+    expect(document.querySelector(".energy")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "2D" }));
+    const links = () => [...document.querySelectorAll(".energy__link")];
+    expect(links()).toHaveLength(6);
+    const link = (id: string) => document.querySelector(`.energy__link[data-infra="${id}"]`)!;
+    expect(link("battery").getAttribute("class")).toContain("energy__link--warning");
+    expect(link("solar").getAttribute("class")).toContain("energy__link--off");
+    expect(document.querySelectorAll(".energy__pulse")).toHaveLength(0);
   });
 
   it("says so when the preview image is missing", async () => {

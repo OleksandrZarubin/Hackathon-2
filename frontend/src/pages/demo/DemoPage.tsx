@@ -185,6 +185,7 @@ function SceneCard({ objectId, live, detail, channels, runtime, moving, problem,
         nodes={nodes}
         pickedNode={selection.node}
         onNode={onNode}
+        moving={moving}
       />
       {detail && footer}
     </section>

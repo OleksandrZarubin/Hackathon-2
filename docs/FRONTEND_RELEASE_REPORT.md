@@ -8,7 +8,7 @@
 |---|---|
 | `npm run typecheck` | OK |
 | `npm run lint` | clean |
-| `npm test` | 196 / 196 (21 new: registry and shipped GLB node names, selection and material restore, camera fit, data bindings, GLB failure, context loss, no WebGL, model switching, 2D/Lite toggles) |
+| `npm test` | 204 / 204 (21 new: registry and shipped GLB node names, selection and material restore, camera fit, data bindings, GLB failure, context loss, no WebGL, model switching, 2D/Lite toggles) |
 | `npm run build` | OK; Vite warns that the lazy viewer chunk is over 500 kB |
 
 ## Browser (Chromium via Playwright, production build, real HTTP backend)
@@ -44,8 +44,23 @@
 | Card click | opens the chart; does not select or deselect equipment |
 | Missing preview (injected 404) | note shown, cards stay; next object shows its image |
 
+### 2D energy links (added later the same day)
+
+| Check | Result |
+|---|---|
+| Six links on each building at 1920, 1366, 1100, 768 px | no line over a card, no two lines crossing |
+| Anchor positions after resize | unchanged relative to the picture |
+| Grid outage, supplying battery and generator, grid supply, solar at noon, warning, critical | colours and directions match the cards (real backend) |
+| Telemetry updates | SVG and running animations are not recreated |
+| Pause / reduced motion | animation stops / none |
+| Phones 360, 390, 430 px | cards in a grid, dots only, no horizontal overflow |
+| Frame rate during a live run | 60 fps, worst frame 18 ms (one desktop, Chromium) |
+| Cards in 2D and 3D | identical |
+
+A charging battery did not occur in the runs checked; its reversed direction is covered by a unit test.
+
 ## Not verified
 
 - Residential and hospital against real backend objects (none exist yet).
 - Real touch devices, Safari, Firefox. Context loss and missing WebGL are covered by unit tests only.
-- FPS: not measured.
+- FPS of the 3D view: not measured.

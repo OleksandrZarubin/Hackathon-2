@@ -10,15 +10,15 @@
 | Pages: Main, Resident, Dispatcher, Analytics, Events, Demo | ✅ |
 | API 0.4.0 (rule-based anomalies, Isolation Forest), EN/UK, mock mode | ✅ |
 | Designer layout for Main and Demo, motion system, living colour field | ✅ |
-| **Digital twin on the Demo page**: 3D model or still preview, same telemetry cards | ✅ see `3D_INTEGRATION_REPORT.md` |
+| **Digital twin on the Demo page**: 3D model or preview with animated energy links, same telemetry cards | ✅ see `3D_INTEGRATION_REPORT.md` |
 | Release checks | ✅ see `FRONTEND_RELEASE_REPORT.md` |
 
-Checks on 2026-12-13: typecheck OK, lint clean, **196/196** tests, production build OK.
+Checks on 2026-12-13: typecheck OK, lint clean, **204/204** tests, production build OK.
 
 ## Not verified / open
 
 - Residential and hospital models were checked with **intercepted test data**: backend `32d437c` has only `school-a1`, and `OBJECT_MODEL_MAPPING.md` does not exist yet. After Developer 1 pushes, confirm the ids `residential-osbb-a1` and `hospital-a1`.
-- Not checked on real phones or tablets (touch), Safari or Firefox. FPS of the 3D view was not measured.
+- Not checked on real phones or tablets (touch), Safari or Firefox. FPS of the 3D view was not measured. A live charging battery was not observed (direction is unit-tested).
 - `MOTION_DESIGN_REPORT.md` is not written.
 
 ## For Developer 1

@@ -28,7 +28,7 @@ export default function InfraCards({ ids, nodes, picked, onPick }: Props) {
         // The object has no such subsystem, or the backend does not describe it.
         if (!n)
           return (
-            <div key={id} className="infra-node infra-node--unknown">
+            <div key={id} data-infra={id} className="infra-node infra-node--unknown">
               <span className="infra-node__name">{name}</span>
               <span className="infra-node__value">{noData}</span>
             </div>
@@ -37,7 +37,7 @@ export default function InfraCards({ ids, nodes, picked, onPick }: Props) {
         const main = id === "battery" && n.fill !== null ? formatPercent(n.fill, lang) : reading || null;
         const transfer = id === "battery" && n.flow > 0 && n.state === "normal" ? t(n.direction === "out" ? "workspace.scene.charging" : "workspace.scene.discharging") : null;
         return (
-          <button key={id} type="button" className={`infra-node infra-node--${n.state}`} aria-pressed={picked === id} onClick={() => onPick(id, n.chart)}>
+          <button key={id} data-infra={id} type="button" className={`infra-node infra-node--${n.state}`} aria-pressed={picked === id} onClick={() => onPick(id, n.chart)}>
             <span className="infra-node__name">{name}</span>
             <span className="infra-node__value">{main ?? noData}</span>
             {id === "battery" && reading && <span className="infra-node__extra">{reading}</span>}

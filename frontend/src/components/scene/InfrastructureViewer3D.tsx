@@ -10,8 +10,11 @@ import type { InfraId, InfraNode } from "../../domain/infrastructure";
 import type { ObjectDetail, RuntimeStateResponse, TimeSeriesChannel } from "../../types/api";
 import "../../styles/viewer3d.css";
 import type { Tints } from "./componentSelection";
+import EnergyFlows from "./EnergyFlows";
+import { FLOW_LAYOUT } from "./flows";
 import InfraCards from "./InfraCards";
 import InfrastructureDetails from "./InfrastructureDetails";
+import LivingField from "./LivingField";
 import { componentInfo, type ComponentStatus } from "./infrastructureBindings";
 import { modelKeyFor, modelUrl, previewUrl, type ComponentId, type Quality } from "./modelRegistry";
 import type { Viewer } from "./viewer";
@@ -54,9 +57,11 @@ interface Props {
   nodes: InfraNode[];
   pickedNode: InfraId | null;
   onNode: (id: InfraId, chart: InfraNode["chart"]) => void;
+  /** Virtual time is advancing: the 2D pulses move. */
+  moving: boolean;
 }
 
-export default function InfrastructureViewer3D({ objectId, category, detail, channels, runtime, live, selected, onSelect, nodes, pickedNode, onNode }: Props) {
+export default function InfrastructureViewer3D({ objectId, category, detail, channels, runtime, live, selected, onSelect, nodes, pickedNode, onNode, moving }: Props) {
   const { t } = useTranslation();
   const [mode, setMode] = useState(() => stored("seac-view", ["3d", "2d"], "3d"));
   const [quality, setQuality] = useState<Quality>(() => stored("seac-quality", ["web", "lite"], weakDevice() ? "lite" : "web"));
@@ -138,6 +143,10 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
     </button>
   );
 
+  const flat = !show3d && preview !== null && noPreview !== preview;
+  // In 2D each building arranges its cards so the links to its equipment do not cross.
+  const links = flat && detail ? FLOW_LAYOUT[key!] : null;
+
   const cards = (ids: InfraId[]) => detail && <InfraCards ids={ids} nodes={nodes} picked={pickedNode} onPick={onNode} />;
 
   return (
@@ -187,21 +196,27 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
           {t(failed === "webgl" ? "workspace.viewer.noWebgl" : "workspace.viewer.loadError")}
         </p>
       )}
-      <div className="viewer3d__layout">
-        {cards(["water", "heat", "solar"])}
+      <div className={`viewer3d__layout ${links ? "viewer3d__layout--links" : ""}`}>
+        {cards(links?.left ?? ["water", "heat", "solar"])}
         <div className={`viewer3d__stage ${show3d ? "" : "viewer3d__stage--flat"}`}>
           {show3d ? (
             <>
               <div ref={host} className="viewer3d__canvas" role="img" aria-label={t(`workspace.viewer.model.${key!}`)} />
               {!components.length && <p className="viewer3d__loading muted">{t("common.loading")}</p>}
             </>
-          ) : preview && noPreview !== preview ? (
-            <img className="viewer3d__preview" src={preview} alt={t(`workspace.viewer.preview.${key!}`)} onError={() => setNoPreview(preview)} />
+          ) : flat ? (
+            <>
+              <div className="viewer3d__glow">
+                <LivingField variant="scene" />
+              </div>
+              <img className="viewer3d__preview" src={preview} alt={t(`workspace.viewer.preview.${key!}`)} onError={() => setNoPreview(preview)} />
+            </>
           ) : (
             <p className="viewer3d__loading muted">{t("workspace.viewer.noPreview")}</p>
           )}
         </div>
-        {cards(["grid", "generator", "battery"])}
+        {cards(links?.right ?? ["grid", "generator", "battery"])}
+        {links && <EnergyFlows layout={links} nodes={nodes} picked={pickedNode} moving={moving} />}
       </div>
       {show3d && (
         <>

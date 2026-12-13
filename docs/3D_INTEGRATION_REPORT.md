@@ -4,7 +4,7 @@
 
 ## Models
 
-From `SEAC_3D_Asset_Factory/deliverables/SEAC_FINAL_HANDOFF`, copied unchanged to `frontend/public/models/` with their three manifests. Served locally under Vite `BASE_URL`; no CDN, textures, decoders or HDRI. The `*_web_preview.png` renders are used for the 2D view, with the empty background cropped and saved as `{school,residential,hospital}_preview.webp` (72–93 kB).
+From `SEAC_3D_Asset_Factory/deliverables/SEAC_FINAL_HANDOFF`, copied unchanged to `frontend/public/models/` with their three manifests. Served locally under Vite `BASE_URL`; no CDN, textures, decoders or HDRI. The `*_web_preview.png` renders are used for the 2D view, with the empty background cropped and made transparent, saved as `{school,residential,hospital}_preview.webp` (74–96 kB).
 
 | Model | Web | Lite |
 |---|---|---|
@@ -46,7 +46,22 @@ Colours: blue = selected by the user. Amber / red = warning / critical from the 
 
 Six cards (Water, Heating, Solar panels | Grid, Generator, Battery) surround the middle area in both views; switching changes only that area (3D canvas or still preview). One component (`InfraCards`) and one view model (`domain/infrastructure.ts`), fed by the queries the page already makes: object detail (resources, alerts), telemetry and runtime services. During a run, battery charge and water come from telemetry. A missing reading says "No live data". Below 44rem of card width the building goes first and the cards form a grid. A card opens its telemetry chart and does not change the 3D selection.
 
-The earlier flat scheme (`InfrastructureScene`), with its flow lines and lit windows, was removed.
+The earlier flat scheme (`InfrastructureScene`), with its lit windows, was removed.
+
+## 2D energy links
+
+`EnergyFlows` draws an SVG over the 2D view: a curve from each piece of equipment to its card, over the soft colour ring and dot raster of the old scheme. Positions are per building, 0..1 of the preview (`components/scene/flows.ts`); the SVG is measured from the DOM on resize, and telemetry only changes classes.
+
+| State of the card | Link |
+|---|---|
+| operating with a transfer | teal, moving pulses |
+| warning | yellow (pulses if something is moving) |
+| critical / offline | red, dashed, no pulses when offline |
+| standby, no data, no transfer | grey, still |
+
+Pulses run from the equipment to the card. They run the other way for the grid (supply towards the building) and for a charging battery. They stop while the simulation is paused or the view is off screen, and are removed under `prefers-reduced-motion`.
+
+Heating points at the roof HVAC units and Grid at the facade: the models have no grid equipment. Below 40rem of card width the cards form a grid under the picture and only the coloured equipment dots remain, because lines would have to cross cards.
 
 ## Behaviour
 
@@ -60,7 +75,8 @@ Code: `frontend/src/components/scene/` (`InfrastructureViewer3D`, `viewer`, `mod
 ## Screenshots
 
 ![School during a run](media/twin-3d-live.png)
-![2D view, test data](media/twin-2d-residential-test-data.png)
+![2D links during a grid outage](media/flows-2d-outage.png)
+![2D links, hospital, test data](media/flows-2d-hospital-test-data.png)
 ![School, low fuel and stalled generator](media/3d-school-critical.png)
 
 Residential and hospital below use **test data injected in the browser** (no backend config yet):
@@ -71,6 +87,6 @@ Residential and hospital below use **test data injected in the browser** (no bac
 ## Limitations
 
 - Signs built into the geometry are in English.
-- No floating markers or energy-flow animation.
-- The 2D view is a still picture: no flow lines.
+- No floating markers or energy-flow animation in 3D.
+- On phones the 2D view has equipment dots without connecting lines.
 - The school has no `pump_unit` group, so a pump outage appears in alerts and services, not on the model.

@@ -3,7 +3,7 @@ import { useInView, watchMedia } from "../../hooks/motion";
 import "../../styles/field.css";
 import { drawRing, drawWash, HUE, type Frame, type Lobe, type Pointer } from "./fieldEngine";
 
-type Variant = "building" | "card" | "demoHead" | "demoCorner";
+type Variant = "building" | "scene" | "card" | "demoHead" | "demoCorner";
 interface Preset {
   size: [number, number];
   /** Frames per second: the colours move slowly, so this can stay low. */
@@ -30,6 +30,7 @@ const PRESETS: Record<Variant, Preset> = {
     ], 0.075, 1, 0.4),
   },
   // Demo page: same language, much quieter, no dots and no pointer.
+  scene: { size: [72, 72], fps: 15, draw: (f, t, p) => drawRing(f, t * 0.5, p, 1) },
   demoHead: {
     size: [56, 28], fps: 12,
     draw: wash([

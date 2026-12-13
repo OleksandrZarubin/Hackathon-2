@@ -1,5 +1,5 @@
 /**
- * Demo workspace (design/demo): scenario control, 3D digital twin (2D scheme as fallback),
+ * Demo workspace (design/demo): scenario control, digital twin (3D or preview),
  * telemetry, forecast, optimizer, journal and ML for one object.
  * Operator only; hidden in public mode (the backend must authorize the
  * simulation endpoints — hiding is not a security boundary).
@@ -12,14 +12,13 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { LiveAnomalyPanel } from "../../components/AnomalyPanel";
 import DataFreshness from "../../components/DataFreshness";
-import InfrastructureScene from "../../components/scene/InfrastructureScene";
 import InfrastructureViewer3D from "../../components/scene/InfrastructureViewer3D";
 import type { ComponentId } from "../../components/scene/modelRegistry";
 import LivingField from "../../components/scene/LivingField";
 import ObjectSelector from "../../components/ObjectSelector";
 import { ErrorState, LoadingState } from "../../components/states";
 import { formatSimTime } from "../../domain/format";
-import { eventMinute, infrastructureNodes, sceneState, servedShare, type InfraId } from "../../domain/infrastructure";
+import { eventMinute, infrastructureNodes, sceneState, type InfraId } from "../../domain/infrastructure";
 import type { ChartGroup } from "../../domain/quantities";
 import { POLL, useApiQuery } from "../../hooks/useApiQuery";
 import { useOptimizer } from "../../hooks/useOptimizer";
@@ -93,7 +92,6 @@ export default function DemoPage() {
       </div>
       <SceneCard
         objectId={objectId}
-        runId={runId}
         live={live}
         detail={detail.data}
         channels={live ? (series.data ?? []) : []}
@@ -103,7 +101,7 @@ export default function DemoPage() {
         title={loc(detail.data?.name)}
         footer={<DataFreshness updatedAt={detail.updatedAt} isStale={detail.isStale || series.isStale} pollMs={detail.pollMs} />}
         selection={selection}
-        onNode={(node, chart) => (setPicked({ scope, node, component: null }), setGroup(chart))}
+        onNode={(node, chart) => (setPicked({ scope, node, component: selection.component }), setGroup(chart))}
         onComponent={(component) => {
           setPicked({ scope, node: null, component });
           const chart = component && COMPONENT_CHART[component];
@@ -142,7 +140,6 @@ const COMPONENT_CHART: Partial<Record<ComponentId, ChartGroup>> = {
 
 interface SceneCardProps {
   objectId: string;
-  runId: string;
   live: boolean;
   detail: ObjectDetail | null;
   channels: TimeSeriesChannel[];
@@ -156,13 +153,10 @@ interface SceneCardProps {
   onComponent: (id: ComponentId | null) => void;
 }
 
-function SceneCard({ objectId, runId, live, detail, channels, runtime, moving, problem, title, footer, selection, onNode, onComponent }: SceneCardProps) {
+function SceneCard({ objectId, live, detail, channels, runtime, moving, problem, title, footer, selection, onNode, onComponent }: SceneCardProps) {
   const { t } = useTranslation();
   const state = sceneState(detail, live);
   const nodes = useMemo(() => (detail ? infrastructureNodes(detail, channels, runtime, live) : []), [detail, channels, runtime, live]);
-  const scheme = detail && (
-    <InfrastructureScene key={`${objectId}|${runId}`} nodes={nodes} state={state} served={servedShare(channels, live)} moving={moving} picked={selection.node} onPick={(n) => onNode(n.id, n.chart)} />
-  );
 
   return (
     <section className={`card workspace__scene workspace__scene--${state}`} aria-labelledby="scene-title">
@@ -188,7 +182,9 @@ function SceneCard({ objectId, runId, live, detail, channels, runtime, moving, p
         live={live}
         selected={selection.component}
         onSelect={onComponent}
-        fallback={scheme}
+        nodes={nodes}
+        pickedNode={selection.node}
+        onNode={onNode}
       />
       {detail && footer}
     </section>

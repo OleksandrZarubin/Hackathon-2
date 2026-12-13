@@ -318,7 +318,7 @@ describe("Demo workspace with a live run", () => {
     expect(await screen.findByText("Мережі немає, працюють власні джерела")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Мережа.*Офлайн/ })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: /Сонячні панелі|Акумулятор/ })).toBeInTheDocument());
-    expect(container.querySelector(".scene--blackout")).not.toBeNull();
+    expect(container.querySelector(".workspace__scene--blackout")).not.toBeNull();
     expect(await screen.findByText("Першим закінчиться: Електроживлення")).toBeInTheDocument();
     expect(await screen.findByText("Незвичні показання")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Журнал подій" })).getByText("Відключення зовнішньої мережі")).toBeInTheDocument();

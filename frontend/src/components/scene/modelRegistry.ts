@@ -17,6 +17,9 @@ export function modelKeyFor(objectId: string, category?: string): ModelKey | nul
 export const modelUrl = (key: ModelKey, quality: Quality, base: string = import.meta.env.BASE_URL) =>
   `${base}models/${key}_web${quality === "lite" ? "_lite" : ""}.glb`;
 
+/** Render of the same model for the 2D view (cropped from the asset factory preview). */
+export const previewUrl = (key: ModelKey, base: string = import.meta.env.BASE_URL) => `${base}models/${key}_preview.webp`;
+
 /**
  * Selectable engineering groups, by their stable node name in the GLB.
  * building_main, roof, windows, balconies, entrances and signage are the

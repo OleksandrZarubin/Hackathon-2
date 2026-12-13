@@ -10,10 +10,10 @@
 | Pages: Main, Resident, Dispatcher, Analytics, Events, Demo | ✅ |
 | API 0.4.0 (rule-based anomalies, Isolation Forest), EN/UK, mock mode | ✅ |
 | Designer layout for Main and Demo, motion system, living colour field | ✅ |
-| **3D digital twin on the Demo page** (GLB, selection, telemetry, 2D fallback) | ✅ see `3D_INTEGRATION_REPORT.md` |
+| **Digital twin on the Demo page**: 3D model or still preview, same telemetry cards | ✅ see `3D_INTEGRATION_REPORT.md` |
 | Release checks | ✅ see `FRONTEND_RELEASE_REPORT.md` |
 
-Checks on 2026-12-13: typecheck OK, lint clean, **192/192** tests, production build OK.
+Checks on 2026-12-13: typecheck OK, lint clean, **196/196** tests, production build OK.
 
 ## Not verified / open
 

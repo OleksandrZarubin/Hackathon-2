@@ -4,7 +4,7 @@
 
 ## Models
 
-From `SEAC_3D_Asset_Factory/deliverables/SEAC_FINAL_HANDOFF`, copied unchanged to `frontend/public/models/` with their three manifests. Served locally under Vite `BASE_URL`; no CDN, textures, decoders or HDRI. Preview PNGs were not copied: the 2D fallback is the existing scheme.
+From `SEAC_3D_Asset_Factory/deliverables/SEAC_FINAL_HANDOFF`, copied unchanged to `frontend/public/models/` with their three manifests. Served locally under Vite `BASE_URL`; no CDN, textures, decoders or HDRI. The `*_web_preview.png` renders are used for the 2D view, with the empty background cropped and saved as `{school,residential,hospital}_preview.webp` (72–93 kB).
 
 | Model | Web | Lite |
 |---|---|---|
@@ -24,7 +24,7 @@ From `SEAC_3D_Asset_Factory/deliverables/SEAC_FINAL_HANDOFF`, copied unchanged t
 | `residential-osbb-a1` | residential |
 | `hospital-a1` | hospital |
 
-Other ids use their `category`; an object with neither shows the 2D scheme.
+Other ids use their `category`; an object with neither shows only the cards and a "no image" note.
 
 ## Components and data
 
@@ -42,6 +42,12 @@ Other ids use their `category`; an object with neither shows the 2D scheme.
 
 Colours: blue = selected by the user. Amber / red = warning / critical from the backend, only during a live run. Materials are cloned before tinting and the originals restored. No blinking or animation.
 
+## Unified 2D / 3D view
+
+Six cards (Water, Heating, Solar panels | Grid, Generator, Battery) surround the middle area in both views; switching changes only that area (3D canvas or still preview). One component (`InfraCards`) and one view model (`domain/infrastructure.ts`), fed by the queries the page already makes: object detail (resources, alerts), telemetry and runtime services. During a run, battery charge and water come from telemetry. A missing reading says "No live data". Below 44rem of card width the building goes first and the cards form a grid. A card opens its telemetry chart and does not change the 3D selection.
+
+The earlier flat scheme (`InfrastructureScene`), with its flow lines and lit windows, was removed.
+
 ## Behaviour
 
 - One WebGL context while the 3D view is shown; object or quality changes swap the model and dispose the previous one. Rendering on demand, pixel ratio capped at 2.
@@ -53,7 +59,8 @@ Code: `frontend/src/components/scene/` (`InfrastructureViewer3D`, `viewer`, `mod
 
 ## Screenshots
 
-![School](media/3d-school.png)
+![School during a run](media/twin-3d-live.png)
+![2D view, test data](media/twin-2d-residential-test-data.png)
 ![School, low fuel and stalled generator](media/3d-school-critical.png)
 
 Residential and hospital below use **test data injected in the browser** (no backend config yet):
@@ -64,6 +71,6 @@ Residential and hospital below use **test data injected in the browser** (no bac
 ## Limitations
 
 - Signs built into the geometry are in English.
-- No floating markers or energy-flow animation in 3D; flows remain in the 2D view.
-- The 2D scheme is the designer's single building, the same for every object.
+- No floating markers or energy-flow animation.
+- The 2D view is a still picture: no flow lines.
 - The school has no `pump_unit` group, so a pump outage appears in alerts and services, not on the model.

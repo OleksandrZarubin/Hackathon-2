@@ -73,11 +73,13 @@ export function infrastructureNodes(detail: ObjectDetail, channels: readonly Tim
   const battery = detail.resources.find((r) => isEnergyStorage(r, resolveResourceKind(r).kind));
   if (battery) {
     const kw = reading("battery_power_kw");
+    const soc = reading("battery_soc_percent");
     nodes.push({
       id: "battery",
       state: fromHealth(battery.status),
       value: kw && Math.abs(kw.value) >= MIN_FLOW_KW ? { value: Math.abs(kw.value), unit: kw.unit } : null,
-      fill: fillRatio(battery),
+      // Telemetry during a run, so the card agrees with the chart and the 3D details.
+      fill: soc ? soc.value / 100 : fillRatio(battery),
       flow: kw ? intensity(Math.abs(kw.value)) : 0,
       direction: kw && kw.value < 0 ? "out" : "in",
       chart: "battery",
@@ -103,7 +105,9 @@ export function infrastructureNodes(detail: ObjectDetail, channels: readonly Tim
   const water = byKind("water");
   if (water) {
     const pump = live ? service(runtime, /pump/i) : null;
-    nodes.push({ id: "water", state: pump === false ? "offline" : fromHealth(water.status), value: { value: water.level, unit: water.unit }, fill: fillRatio(water), flow: pump ? 2 : 0, direction: "in", chart: "water" });
+    const litres = reading("water_remaining_l");
+    const fill = litres && water.capacity ? litres.value / water.capacity : fillRatio(water);
+    nodes.push({ id: "water", state: pump === false ? "offline" : fromHealth(water.status), value: litres ? { value: litres.value, unit: litres.unit } : { value: water.level, unit: water.unit }, fill, flow: pump ? 2 : 0, direction: "in", chart: "water" });
   }
 
   const heat = byKind("heat");
@@ -113,15 +117,6 @@ export function infrastructureNodes(detail: ObjectDetail, channels: readonly Tim
     nodes.push({ id: "heat", state: on === false ? "offline" : !live ? "unknown" : kw >= MIN_FLOW_KW ? "normal" : "idle", value: live ? { value: heat.level, unit: heat.unit } : null, fill: null, flow: on === false ? 0 : intensity(kw), direction: "in", chart: "temperature" });
   }
   return nodes;
-}
-
-/** Share of the requested load that is actually served (0..1); null without live data. */
-export function servedShare(channels: readonly TimeSeriesChannel[], live: boolean): number | null {
-  if (!live) return null;
-  const load = latestValue(channels, "load_power_kw");
-  const served = latestValue(channels, "served_power_kw");
-  if (!load || !served) return null;
-  return load.value <= 0 ? 1 : Math.min(Math.max(served.value / load.value, 0), 1);
 }
 
 export type SceneState = "idle" | "normal" | "warning" | "critical" | "blackout";

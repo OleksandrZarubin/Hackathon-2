@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AlertItem, ObjectDetail, RuntimeStateResponse, TimeSeriesChannel } from "../types/api";
-import { eventMinute, infrastructureNodes, sceneState, servedShare } from "./infrastructure";
+import { eventMinute, infrastructureNodes, sceneState } from "./infrastructure";
 
 const L = (s: string) => ({ en: s, uk: s });
 const ch = (key: string, value: number, unit = "kW"): TimeSeriesChannel => ({ resource_id: key, quantity: key, unit, data: [{ ts: 0, simulation_minute: 20, value, created_at: "2026-12-12T10:00:00Z" }] });
@@ -34,6 +34,14 @@ describe("infrastructureNodes", () => {
     expect(node("generator", d, series, runtime, true)).toMatchObject({ state: "normal", flow: 2 });
   });
 
+  it("storages show live telemetry during a run, the configured level otherwise", () => {
+    const series = [ch("battery_soc_percent", 42, "%"), ch("water_remaining_l", 3100, "L")];
+    expect(node("battery", detail(), series, runtime, true).fill).toBeCloseTo(0.42);
+    expect(node("water", detail(), series, runtime, true).value).toEqual({ value: 3100, unit: "L" });
+    expect(node("battery", detail(), series, runtime, false).fill).toBeCloseTo(0.6);
+    expect(node("water", detail(), series, runtime, false).value).toEqual({ value: 4000, unit: "L" });
+  });
+
   it("stopped pump → water offline without flow", () => {
     const off = { ...runtime, services: { "borehole-pump": false } };
     expect(node("water", detail(), [], off, true)).toMatchObject({ state: "offline", flow: 0 });
@@ -48,13 +56,6 @@ describe("sceneState", () => {
     expect(sceneState(detail([alert("grid.outage", { status: "resolved" })]), true)).toBe("normal");
     expect(sceneState(detail([alert("battery.depleted", { severity: "critical" })]), true)).toBe("critical");
   });
-});
-
-it("servedShare is null without live data", () => {
-  const s = [ch("load_power_kw", 40), ch("served_power_kw", 30)];
-  expect(servedShare(s, true)).toBe(0.75);
-  expect(servedShare(s, false)).toBeNull();
-  expect(servedShare([], true)).toBeNull();
 });
 
 it("eventMinute matches a nearby sample only", () => {

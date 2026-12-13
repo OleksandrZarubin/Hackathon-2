@@ -1,16 +1,19 @@
 /**
- * 3D digital twin of the object, with the flat scheme as the 2D / fallback
- * view. three.js is loaded on demand; a missing WebGL context, a broken GLB
- * or a lost context drop back to 2D without affecting the rest of the page.
+ * Digital twin of the object: the telemetry cards around either the 3D model
+ * or its still preview (2D). Switching views changes only the middle.
+ * three.js is loaded on demand; a missing WebGL context, a broken GLB or a
+ * lost context drop back to 2D without affecting the rest of the page.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { InfraId, InfraNode } from "../../domain/infrastructure";
 import type { ObjectDetail, RuntimeStateResponse, TimeSeriesChannel } from "../../types/api";
 import "../../styles/viewer3d.css";
 import type { Tints } from "./componentSelection";
+import InfraCards from "./InfraCards";
 import InfrastructureDetails from "./InfrastructureDetails";
 import { componentInfo, type ComponentStatus } from "./infrastructureBindings";
-import { modelKeyFor, modelUrl, type ComponentId, type Quality } from "./modelRegistry";
+import { modelKeyFor, modelUrl, previewUrl, type ComponentId, type Quality } from "./modelRegistry";
 import type { Viewer } from "./viewer";
 
 /** Selection is not a state: blue means "picked", amber / red come from the backend. */
@@ -47,11 +50,13 @@ interface Props {
   live: boolean;
   selected: ComponentId | null;
   onSelect: (id: ComponentId | null) => void;
-  /** The 2D scheme. */
-  fallback: ReactNode;
+  /** Card readings; used by both views. */
+  nodes: InfraNode[];
+  pickedNode: InfraId | null;
+  onNode: (id: InfraId, chart: InfraNode["chart"]) => void;
 }
 
-export default function InfrastructureViewer3D({ objectId, category, detail, channels, runtime, live, selected, onSelect, fallback }: Props) {
+export default function InfrastructureViewer3D({ objectId, category, detail, channels, runtime, live, selected, onSelect, nodes, pickedNode, onNode }: Props) {
   const { t } = useTranslation();
   const [mode, setMode] = useState(() => stored("seac-view", ["3d", "2d"], "3d"));
   const [quality, setQuality] = useState<Quality>(() => stored("seac-quality", ["web", "lite"], weakDevice() ? "lite" : "web"));
@@ -69,6 +74,8 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
   const url = key ? modelUrl(key, quality) : null;
   const broken = failed === "webgl" || (failed !== null && failed === url);
   const show3d = mode === "3d" && !!url && !broken;
+  const preview = key ? previewUrl(key) : null;
+  const [noPreview, setNoPreview] = useState<string | null>(null);
 
   // One WebGL context for as long as the 3D view is on screen.
   useEffect(() => {
@@ -125,65 +132,79 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer, tintKey]);
 
-  if (!url) return <>{fallback}</>;
-
   const pressed = (on: boolean, label: string, onClick: () => void) => (
     <button type="button" className="button--small" aria-pressed={on} onClick={onClick}>
       {label}
     </button>
   );
 
+  const cards = (ids: InfraId[]) => detail && <InfraCards ids={ids} nodes={nodes} picked={pickedNode} onPick={onNode} />;
+
   return (
     <div className="viewer3d">
-      <div className="viewer3d__bar">
-        <div role="group" aria-label={t("workspace.viewer.view")}>
-          {pressed(show3d, "3D", () => {
-            setFailed(null);
-            setMode("3d");
-            remember("seac-view", "3d");
-          })}
-          {pressed(!show3d, "2D", () => {
-            setMode("2d");
-            remember("seac-view", "2d");
-          })}
+      {url && (
+        <div className="viewer3d__bar">
+          <div role="group" aria-label={t("workspace.viewer.view")}>
+            {pressed(show3d, "3D", () => {
+              setFailed(null);
+              setMode("3d");
+              remember("seac-view", "3d");
+            })}
+            {pressed(!show3d, "2D", () => {
+              setMode("2d");
+              remember("seac-view", "2d");
+            })}
+          </div>
+          {show3d && (
+            <>
+              <div role="group" aria-label={t("workspace.viewer.quality")}>
+                {(["web", "lite"] as const).map((q) => (
+                  <span key={q}>
+                    {pressed(quality === q, q === "web" ? "Web" : "Lite", () => {
+                      setQuality(q);
+                      remember("seac-quality", q);
+                    })}
+                  </span>
+                ))}
+              </div>
+              <div role="group" aria-label={t("workspace.viewer.camera")}>
+                <button type="button" className="button--small" aria-label={t("workspace.viewer.zoomIn")} onClick={() => viewer?.zoom(0.8)}>
+                  +
+                </button>
+                <button type="button" className="button--small" aria-label={t("workspace.viewer.zoomOut")} onClick={() => viewer?.zoom(1.25)}>
+                  −
+                </button>
+                <button type="button" className="button--small" onClick={() => viewer?.reset()}>
+                  {t("workspace.viewer.reset")}
+                </button>
+              </div>
+            </>
+          )}
         </div>
-        {show3d && (
-          <>
-            <div role="group" aria-label={t("workspace.viewer.quality")}>
-              {(["web", "lite"] as const).map((q) => (
-                <span key={q}>
-                  {pressed(quality === q, q === "web" ? "Web" : "Lite", () => {
-                    setQuality(q);
-                    remember("seac-quality", q);
-                  })}
-                </span>
-              ))}
-            </div>
-            <div role="group" aria-label={t("workspace.viewer.camera")}>
-              <button type="button" className="button--small" aria-label={t("workspace.viewer.zoomIn")} onClick={() => viewer?.zoom(0.8)}>
-                +
-              </button>
-              <button type="button" className="button--small" aria-label={t("workspace.viewer.zoomOut")} onClick={() => viewer?.zoom(1.25)}>
-                −
-              </button>
-              <button type="button" className="button--small" onClick={() => viewer?.reset()}>
-                {t("workspace.viewer.reset")}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      )}
       {mode === "3d" && broken && (
         <p className="notice small" role="status">
           {t(failed === "webgl" ? "workspace.viewer.noWebgl" : "workspace.viewer.loadError")}
         </p>
       )}
-      {show3d ? (
+      <div className="viewer3d__layout">
+        {cards(["water", "heat", "solar"])}
+        <div className={`viewer3d__stage ${show3d ? "" : "viewer3d__stage--flat"}`}>
+          {show3d ? (
+            <>
+              <div ref={host} className="viewer3d__canvas" role="img" aria-label={t(`workspace.viewer.model.${key!}`)} />
+              {!components.length && <p className="viewer3d__loading muted">{t("common.loading")}</p>}
+            </>
+          ) : preview && noPreview !== preview ? (
+            <img className="viewer3d__preview" src={preview} alt={t(`workspace.viewer.preview.${key!}`)} onError={() => setNoPreview(preview)} />
+          ) : (
+            <p className="viewer3d__loading muted">{t("workspace.viewer.noPreview")}</p>
+          )}
+        </div>
+        {cards(["grid", "generator", "battery"])}
+      </div>
+      {show3d && (
         <>
-          <div className="viewer3d__stage">
-            <div ref={host} className="viewer3d__canvas" role="img" aria-label={t(`workspace.viewer.model.${key!}`)} />
-            {!components.length && <p className="viewer3d__loading muted">{t("common.loading")}</p>}
-          </div>
           <p className="muted small">{t("workspace.viewer.hint")}</p>
           <ul className="viewer3d__parts" aria-label={t("workspace.viewer.components")}>
             {components.map((id) => (
@@ -192,8 +213,6 @@ export default function InfrastructureViewer3D({ objectId, category, detail, cha
           </ul>
           {picked && <InfrastructureDetails id={picked} info={info(picked)} />}
         </>
-      ) : (
-        fallback
       )}
     </div>
   );

@@ -6,13 +6,16 @@ import { Box3, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, Rayca
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { fitDistance } from "./cameraFit";
-import { componentOf, paintComponents, presentComponents, type Tints } from "./componentSelection";
+import { componentOf, paintComponents, presentComponents, setTintAmount, type Tints } from "./componentSelection";
 import type { ComponentId } from "./modelRegistry";
 
 const FOV = 24;
 /** Three-quarter view: facade (+Z) and the ground equipment (+X). */
 const VIEW = new Vector3(0.52, 0.5, 0.69).normalize();
 const CLICK_SLOP_PX = 6;
+/** Fade-in of a new highlight. Short and once: no permanent animation. */
+const TINT_MS = 200;
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export interface Viewer {
   /** Resolves to the model's selectable components, or null if a newer load replaced this one. */
@@ -57,6 +60,13 @@ export function createViewer(host: HTMLElement, { onSelect, onLost }: { onSelect
   let request = 0;
   let frame = 0;
   let disposed = false;
+  /** Fade-in in progress: its frame and the groups it is fading. */
+  let fade = { frame: 0, ids: [] as ReturnType<typeof paintComponents> };
+  const finishFade = () => {
+    cancelAnimationFrame(fade.frame);
+    if (model && fade.ids.length) setTintAmount(model, fade.ids, 1);
+    fade = { frame: 0, ids: [] };
+  };
 
   const render = () => {
     frame = 0;
@@ -134,6 +144,7 @@ export function createViewer(host: HTMLElement, { onSelect, onLost }: { onSelect
   resize();
 
   const unload = () => {
+    finishFade();
     if (model) disposeModel(model);
     model = null;
     box = null;
@@ -161,7 +172,21 @@ export function createViewer(host: HTMLElement, { onSelect, onLost }: { onSelect
     },
     paint(tints) {
       if (!model) return;
-      paintComponents(model, tints);
+      finishFade();
+      const changed = paintComponents(model, tints);
+      if (changed.length && !reducedMotion()) {
+        const root = model;
+        const start = performance.now();
+        const step = (now: number) => {
+          const t = Math.min(1, (now - start) / TINT_MS);
+          setTintAmount(root, changed, 1 - (1 - t) ** 3); // ease-out
+          renderer.render(scene, camera);
+          fade.frame = t < 1 ? requestAnimationFrame(step) : 0;
+          if (t >= 1) fade.ids = [];
+        };
+        setTintAmount(root, changed, 0);
+        fade = { frame: requestAnimationFrame(step), ids: changed };
+      }
       invalidate();
     },
     zoom(factor) {
@@ -171,6 +196,7 @@ export function createViewer(host: HTMLElement, { onSelect, onLost }: { onSelect
     reset: () => frameModel(VIEW, 1),
     dispose() {
       disposed = true;
+      finishFade();
       observer.disconnect();
       cancelAnimationFrame(frame);
       canvas.removeEventListener("pointerdown", onDown);
